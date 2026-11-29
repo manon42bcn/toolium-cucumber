@@ -1,4 +1,10 @@
 .github/**
+.gitignore
+.nvmrc
+dist/**
+**/*.vsix
+**/__pycache__/**
+**/*.py[cod]
 docs/**
 scripts/**
 src/**
@@ -7,3 +13,5 @@ tsconfig.json
 out/**/*.map
 .vscode/**
 AGENTS.md
+release.json
+VERSION

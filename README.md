@@ -2,6 +2,18 @@
 
 A VS Code extension for editing `.feature` files in Toolium projects.
 
+## Install the extension
+
+Download the `.vsix` from [GitHub Releases](https://github.com/manon42bcn/toolium-cucumber/releases).
+For a build under review, download and extract the `vsix` artifact from the
+corresponding GitHub Actions CI run.
+
+In VS Code, run **Extensions: Install from VSIX...** from the Command Palette
+and select the downloaded file. If you installed a development build packaged
+without a publisher, uninstall that copy before installing this one.
+
+## Edit Gherkin features
+
 The extension highlights Gherkin syntax and supports line comments, section folding,
 and navigation in the Outline view. Syntax validation uses the dialect specified
 by `# language` and defaults to English.

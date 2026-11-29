@@ -3,6 +3,11 @@
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
   "version": "0.1.2-dev.0",
+  "publisher": "manon42bcn",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/manon42bcn/toolium-cucumber.git"
+  },
   "license": "Apache-2.0",
   "engines": {
     "vscode": "^1.95.0"
@@ -287,6 +292,8 @@
     "build": "tsc && node scripts/build-grammar.cjs",
     "test": "npm run build && node --test",
     "test:vscode": "npm run build && node scripts/run-vscode-suite.cjs",
+    "prepackage": "node -e \"require('node:fs').mkdirSync('dist', { recursive: true })\"",
+    "package": "vsce package --out dist/",
     "vscode:prepublish": "npm run build"
   },
   "dependencies": {
@@ -298,6 +305,7 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/vscode": "~1.95.0",
+    "@vscode/vsce": "4.1.0",
     "typescript": "~5.9.3"
   },
   "activationEvents": [
