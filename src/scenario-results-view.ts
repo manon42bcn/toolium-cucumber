@@ -1,6 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
 import * as vscode from 'vscode';
-import { readScenarioResults, RunState, scenarioResultsHtml } from './scenario-results';
+import { readScenarioResults, RunState, scenarioResultsHtml, ViewActions } from './scenario-results';
 
 const formatter = 'toolium_cucumber_results:ResultsFormatter';
 const openResultsCommand = 'toolium-cucumber.showScenarioResults';
@@ -16,6 +17,8 @@ interface LiveLaunch {
   stopped: boolean;
   exited: boolean;
   cancelled: boolean;
+  terminalRequest?: number;
+  terminalProcessId?: number;
 }
 
 /** Find the file paired with our formatter in an already resolved Behave launch. */
@@ -62,20 +65,76 @@ async function fileRevision(uri: vscode.Uri): Promise<string | undefined> {
 export function registerScenarioResultsView(context: vscode.ExtensionContext): void {
   let panel: vscode.WebviewPanel | undefined;
   let displayedLaunch: LiveLaunch | undefined;
+  let actions: ViewActions | undefined;
   const launches = new Map<string, LiveLaunch>();
 
   /** Render results beside the editor and keep focus where the user is working. */
   function showReport(report: LiveLaunch['report'], state: RunState): void {
-    const html = scenarioResultsHtml(report?.scenarios ?? [], state);
+    actions = { nonce: randomBytes(18).toString('hex'), terminal: !!displayedLaunch, locations: [] };
+    const html = scenarioResultsHtml(report?.scenarios ?? [], state, actions);
     if (!panel) {
       panel = vscode.window.createWebviewPanel('tooliumCucumber.scenarioResults', 'Scenario Results',
-        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { localResourceRoots: [] });
+        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
+      panel.webview.onDidReceiveMessage(handleAction);
       panel.onDidDispose(() => {
         panel = undefined;
         displayedLaunch = undefined;
+        actions = undefined;
       });
     }
     panel.webview.html = html;
+  }
+
+  /** Reveal the launch terminal by shell PID, falling back to the active integrated terminal. */
+  async function showLaunchTerminal(processId?: number): Promise<void> {
+    if (processId !== undefined) {
+      for (const terminal of vscode.window.terminals) {
+        if (await terminal.processId === processId) {
+          terminal.show();
+          return;
+        }
+      }
+    }
+    const terminal = vscode.window.activeTerminal;
+    if (terminal) {
+      terminal.show();
+    } else {
+      void vscode.window.showInformationMessage('No integrated terminal is available.');
+    }
+  }
+
+  /** Resolve button IDs against the current render's validated report locations. */
+  async function handleAction(message: unknown): Promise<void> {
+    if (!actions || !message || typeof message !== 'object' ||
+      !('nonce' in message) || message.nonce !== actions.nonce || !('action' in message)) {
+      return;
+    }
+    if (message.action === 'terminal' && displayedLaunch) {
+      await showLaunchTerminal(displayedLaunch.terminalProcessId);
+      return;
+    }
+    if (message.action !== 'location' || !('index' in message) ||
+      typeof message.index !== 'number' || !Number.isSafeInteger(message.index)) {
+      return;
+    }
+    const location = actions.locations[message.index];
+    if (!location) {
+      return;
+    }
+    try {
+      const uri = vscode.Uri.file(location.file);
+      const document = await vscode.workspace.openTextDocument(uri);
+      if (location.line > document.lineCount) {
+        throw new Error('The reported line is no longer in the feature.');
+      }
+      const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document === document);
+      const line = document.lineAt(location.line - 1).range;
+      await vscode.window.showTextDocument(document, {
+        viewColumn: editor?.viewColumn ?? vscode.ViewColumn.One, selection: line, preview: true
+      });
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Unable to open the failure location. ${error instanceof Error ? error.message : ''}`);
+    }
   }
 
   /** Load the latest committed records when the results file changes. */
@@ -161,15 +220,24 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
               }
             });
           },
-          /** Identify a stop request sent before the debuggee reports its own exit. */
+          /** Match terminal responses and detect stop requests before the debuggee exits. */
           onWillReceiveMessage(message) {
+            if (message.type === 'response' && message.command === 'runInTerminal' &&
+              launch.terminalRequest !== undefined && message.request_seq === launch.terminalRequest && message.success) {
+              // VS Code's terminal process ID refers to the shell when the adapter reports both IDs.
+              launch.terminalProcessId = message.body?.shellProcessId ?? message.body?.processId;
+            }
             if (message.type === 'request' && !launch.exited &&
               (message.command === 'terminate' || message.command === 'disconnect')) {
               launch.cancelled = true;
             }
           },
-          /** Track normal debuggee exit before the adapter disconnects. */
+          /** Track integrated-terminal requests and debuggee exit events from the adapter. */
           onDidSendMessage(message) {
+            if (message.type === 'request' && message.command === 'runInTerminal' &&
+              message.arguments?.kind !== 'external') {
+              launch.terminalRequest = message.seq;
+            }
             if (message.type === 'event' && (message.event === 'exited' || message.event === 'terminated')) {
               launch.exited = true;
             }
