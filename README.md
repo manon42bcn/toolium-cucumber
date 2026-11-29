@@ -125,21 +125,27 @@ example, add these formatter arguments to a launch that uses the default
 terminal formatter:
 
 ```json
+"console": "integratedTerminal",
 "env": {
   "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
 },
 "args": [
   "${file}", "-n", "${command:toolium-cucumber.scenarioName}",
   "--format", "toolium_cucumber_results:ResultsFormatter",
-  "--outfile", "${workspaceFolder}/.vscode/behave-results.jsonl",
+  "--outfile", "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
   "--format", "pretty"
 ]
 ```
 
 Use `;` between Python import directories on Windows. If the launch already
 specifies formatters and output files, keep their order and pair each formatter
-with its output. Use a distinct results file for each simultaneous run. A new
-run replaces the file at its configured path.
+with its output.
+
+Set `--outfile` to the project's output directory. This example uses
+`acceptance/_output` to keep the report alongside the Toolium logs. Behave
+replaces the report at the configured path at the start of each run. You can
+delete it between runs, and Behave will create it again on the next run. Use
+a distinct report path for each simultaneous run.
 
 The formatter writes one JSON object per line. The stream includes feature
 locations, scenario and outline row identities, step results, durations in
@@ -157,6 +163,16 @@ by Examples row. Expand any scenario or row to see its steps, durations,
 and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
+
+Expand an error to read all the text recorded by Behave. **Go to Step**
+opens the reported line in the feature file. A scenario-level error, such as
+a failure in `before_scenario`, appears above the step list. **Go to Scenario**
+opens the reported scenario or Examples row. Navigation requires the source
+file at the path in the report.
+
+For results opened by the debugger, **Show Terminal** reveals the launch
+terminal if VS Code can identify it. Otherwise, it reveals the active
+integrated terminal if one is available.
 
 To open a saved report, run **Toolium Cucumber: Show Scenario Results** from
 the Command Palette and select its `.jsonl` file. The view expects a completed

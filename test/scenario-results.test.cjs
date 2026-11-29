@@ -1,9 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { resolve } = require('node:path');
 const { readScenarioResults, scenarioResultsHtml } = require('../out/scenario-results');
 
 test('groups outline rows by location and renders steps in declaration order as plain text', () => {
-  const location = { file: 'cart.feature', line: 3 };
+  const location = { file: resolve('invented', 'cart.feature'), line: 3 };
   const report = [
     { event: 'runStarted', version: 1 },
     { event: 'feature', name: 'Cart' },
@@ -11,20 +12,28 @@ test('groups outline rows by location and renders steps in declaration order as 
     { event: 'scenarioFinished', scenarioId: 1, status: 'passed' },
     { event: 'scenarioStarted', scenarioId: 2, name: 'Premium', example: { name: 'Apply discount', location, rowLine: 9 } },
     { event: 'step', scenarioId: 2, stepId: 1, keyword: 'Given', name: 'a cart' },
-    { event: 'step', scenarioId: 2, stepId: 2, keyword: 'Then', name: 'the total is 80' },
+    { event: 'step', scenarioId: 2, stepId: 2, keyword: 'Then', name: 'the total is 80', location },
     { event: 'stepFinished', scenarioId: 2, stepId: 2, status: 'failed', error: 'Expected <80> & got 90' },
     { event: 'stepFinished', scenarioId: 2, stepId: 1, status: 'passed', duration: 0.25 },
     { event: 'scenarioFinished', scenarioId: 2, status: 'failed' },
+    { event: 'scenarioStarted', scenarioId: 3, name: 'Open cart', location },
+    { event: 'scenarioFinished', scenarioId: 3, status: 'hook_error', error: 'Setup failed\nTraceback' },
     { event: 'runFinished' }
   ].map((event) => JSON.stringify(event)).join('\n');
-  const html = scenarioResultsHtml(readScenarioResults(report).scenarios);
+  const actions = { nonce: 'synthetic', locations: [], terminal: true };
+  const html = scenarioResultsHtml(readScenarioResults(report).scenarios, 'finished', actions);
   assert.equal(html.match(/<h2>Apply discount<\/h2>/g)?.length, 1);
-  assert.match(html, /1 passed.*1 failed/);
+  assert.match(html, /1 passed.*2 failed/);
   assert.match(html, /Examples line 8/);
   assert.match(html, /Examples line 9/);
   assert.match(html, /0\.25 s/);
   assert.match(html, /Expected &lt;80&gt; &amp; got 90/);
   assert.ok(html.indexOf('Given a cart') < html.indexOf('Then the total is 80'));
+  assert.match(html, /<details class="error"><summary>Setup failed<\/summary>/);
+  assert.match(html, /Go to Step/);
+  assert.match(html, /Go to Scenario/);
+  assert.match(html, /Show Terminal/);
+  assert.deepEqual(actions.locations, [location, location]);
 });
 
 test('shows a running step and ignores a partial record until Behave flushes it', () => {
