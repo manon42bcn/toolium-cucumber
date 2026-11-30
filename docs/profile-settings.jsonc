@@ -7,6 +7,11 @@
   "tooliumCucumber.pythonInterpreter": "",
   "tooliumCucumber.stepImportPaths": [],
 
+  // Set to false to keep Behave launches in the integrated terminal.
+  "tooliumCucumber.execution.showScenarioResults": true,
+  // Set to false to leave the integrated terminal visible alongside Scenario Results.
+  "tooliumCucumber.execution.hideTerminalOnStart": true,
+
   // Jira. Replace the example host with your Jira host and keep (id) in the URL.
   // Example issueUrlTemplate: "https://jira.example.es/browse/(id)"
   "tooliumCucumber.jira.issueUrlTemplate": "",

@@ -17,13 +17,17 @@ async function waitForHtml(panel, pattern) {
 
 test('follows a running step and retains partial results when the user cancels the launch', async () => {
   let trackerFactory, terminate, handleAction, opened, terminalShown;
+  let terminalHidden = 0;
+  let showScenarioResults = false;
+  let hideTerminalOnStart = true;
   let output = '{"event":"runStarted","version":1}\n{"event":"runFinished"}\n';
   const panel = { webview: { onDidReceiveMessage: (handler) => { handleAction = handler; } },
     onDidDispose() {}, reveal() {}, dispose() {} };
   const file = resolve('invented', 'sky.feature');
   const range = { start: { line: 3 } };
   const document = { lineCount: 4, lineAt: (line) => { assert.equal(line, 3); return { range }; } };
-  const terminal = { processId: Promise.resolve(42), show: () => { terminalShown = true; } };
+  const terminal = { processId: Promise.resolve(42), show: () => { terminalShown = true; },
+    hide: () => { terminalHidden++; } };
   const vscode = {
     Uri: { file: uri },
     ViewColumn: { Beside: -2 },
@@ -40,7 +44,8 @@ test('follows a running step and retains partial results when the user cancels t
       registerDebugAdapterTrackerFactory: (_, factory) => { trackerFactory = factory; return {}; },
       onDidTerminateDebugSession: (handler) => { terminate = handler; return {}; }
     },
-    workspace: { openTextDocument: async (target) => { assert.equal(target.fsPath, file); return document; }, fs: {
+    workspace: { getConfiguration: () => ({ get: (name) => ({ showScenarioResults, hideTerminalOnStart })[name] }),
+      openTextDocument: async (target) => { assert.equal(target.fsPath, file); return document; }, fs: {
       stat: async () => ({ mtime: 1, size: Buffer.byteLength(output) }),
       readFile: async () => Buffer.from(output)
     } }
@@ -54,10 +59,22 @@ test('follows a running step and retains partial results when the user cancels t
     args: ['-f', 'toolium_cucumber_results:ResultsFormatter', '-o', 'results.jsonl']
   } };
   try {
+    assert.equal(trackerFactory.createDebugAdapterTracker(session), undefined);
+    await terminate(session);
+    assert.equal(panel.webview.html, undefined);
+    showScenarioResults = true;
     const tracker = trackerFactory.createDebugAdapterTracker(session);
     tracker.onWillStartSession();
     assert.match(panel.webview.html, /Waiting for scenario results/);
+    tracker.onDidSendMessage({ type: 'request', command: 'runInTerminal', seq: 3 });
+    tracker.onWillReceiveMessage({ type: 'response', command: 'runInTerminal', request_seq: 2,
+      success: true, body: { shellProcessId: 42 } });
     await delay(0);
+    assert.equal(terminalHidden, 0);
+    tracker.onWillReceiveMessage({ type: 'response', command: 'runInTerminal', request_seq: 3,
+      success: true, body: { shellProcessId: 42 } });
+    await delay(0);
+    assert.equal(terminalHidden, 1);
     output = [
       { event: 'runStarted', version: 1 },
       { event: 'scenarioStarted', scenarioId: 1, name: 'Watch the sky' },
@@ -78,11 +95,18 @@ test('follows a running step and retains partial results when the user cancels t
     await handleAction({ action: 'location', index: 0, nonce });
     assert.equal(opened.target, document);
     assert.equal(opened.options.selection, range);
-    tracker.onDidSendMessage({ type: 'request', command: 'runInTerminal', seq: 3 });
-    tracker.onWillReceiveMessage({ type: 'response', command: 'runInTerminal', request_seq: 3,
-      success: true, body: { shellProcessId: 42 } });
     await handleAction({ action: 'terminal', nonce });
     assert.equal(terminalShown, true);
+
+    hideTerminalOnStart = false;
+    const visibleTracker = trackerFactory.createDebugAdapterTracker(session);
+    visibleTracker.onWillStartSession();
+    visibleTracker.onDidSendMessage({ type: 'request', command: 'runInTerminal', seq: 4 });
+    visibleTracker.onWillReceiveMessage({ type: 'response', command: 'runInTerminal', request_seq: 4,
+      success: true, body: { shellProcessId: 42 } });
+    await delay(0);
+    assert.equal(terminalHidden, 1);
+    await terminate(session);
   } finally {
     for (const subscription of context.subscriptions) {
       subscription.dispose?.();

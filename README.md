@@ -130,6 +130,37 @@ Behave treats `-n` as a name pattern. Duplicate names or regular expression
 characters can affect which scenarios match, just as with a manually
 selected title.
 
+### Select scenarios by Jira issue ID
+
+Create a separate Behave launch configuration and use these target arguments:
+
+```json
+"args": ["${command:toolium-cucumber.featurePath}", "-t", "${command:toolium-cucumber.scenarioJiraTag}"]
+```
+
+Select an ID such as `TOOLIUM-123`, place the cursor on
+`@jira.TOOLIUM-123`, or enter the ID when prompted. Keep the project's
+other arguments, including the formatter if you use Scenario Results.
+Behave applies the exact `@jira.TOOLIUM-123` filter within the active feature.
+Every eligible scenario matching the tag runs, including those that inherit
+it. Acceptance and bug-link tags use different names.
+
+## Run the active feature with F5
+
+Duplicate your Behave launch configuration, give it a name such as
+**Toolium Cucumber: Active Feature**, and replace the file and scenario
+selector arguments with the active feature path:
+
+```json
+"args": ["${command:toolium-cucumber.featurePath}"]
+```
+
+Keep any other project arguments and the formatter arguments below if you
+want live results. Select the new configuration in **Run and Debug**, open
+a saved feature file, and press F5 from anywhere in the file. The command
+validates the active feature, then Behave runs that file with the project's
+usual filters and skip rules.
+
 ## Collect Behave results
 
 To record results from an existing `debugpy` launch that uses the `behave`
@@ -177,6 +208,16 @@ by Examples row. Expand any scenario or row to see its steps, durations,
 and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
+
+Set `tooliumCucumber.execution.showScenarioResults` to `false` in your
+user or workspace settings to keep F5 executions in the integrated terminal
+without opening or updating the results tab. The formatter still writes
+the configured JSONL report, which can be opened manually.
+
+When live results are enabled, `tooliumCucumber.execution.hideTerminalOnStart`
+defaults to `true`. VS Code may briefly show the integrated terminal before
+the extension hides it. Behave continues running there, and **Show Terminal**
+reveals the output on demand. Set the option to `false` to keep both visible.
 
 Expand an error to read all the text recorded by Behave. **Go to Step**
 opens the reported line in the feature file. A scenario-level error, such as

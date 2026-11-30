@@ -344,9 +344,9 @@ async function testFeatureWriting(workspace) {
   assert.equal(localizedDocument.lineAt(3).text, '\t');
 }
 
-/** Check the launch variable against editor cursor positions in a synthetic feature. */
+/** Check the scenario and feature launch variables against a synthetic feature. */
 async function testScenarioLaunchSelection(workspace) {
-  const uri = await write(workspace, 'launch/observatory.feature', [
+  const uri = await write(workspace, 'launch/sky observatory.feature', [
     'Feature: Observatory',
     '  Background:',
     '    Given an open dome',
@@ -374,7 +374,26 @@ async function testScenarioLaunchSelection(workspace) {
   for (const line of [0, 2, 3]) {
     editor.selection = new vscode.Selection(line, 0, line, 0);
     await assert.rejects(async () => vscode.commands.executeCommand(command), /Place the cursor/);
+    assert.equal(await vscode.commands.executeCommand('toolium-cucumber.featurePath'), editor.document.uri.fsPath);
   }
+  const python = await write(workspace, 'launch/observatory.py', 'name = "Observatory"\n');
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(python));
+  await assert.rejects(async () => vscode.commands.executeCommand('toolium-cucumber.featurePath'), /Open a feature file/);
+  const jira = await write(workspace, 'launch/jira.feature', [
+    'Feature: Select a chart',
+    '  @jira.ORBIT-12 @smoke',
+    '  Scenario: Open a chart',
+    '    Given a telescope'
+  ].join('\n'));
+  const jiraEditor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(jira));
+  const jiraCommand = 'toolium-cucumber.scenarioJiraTag';
+  jiraEditor.selection = new vscode.Selection(1, 10, 1, 10);
+  assert.equal(await vscode.commands.executeCommand(jiraCommand), '@jira.ORBIT-12');
+  jiraEditor.selection = new vscode.Selection(1, 8, 1, 16);
+  assert.equal(await vscode.commands.executeCommand(jiraCommand), '@jira.ORBIT-12');
+  jiraEditor.selection = new vscode.Selection(1, 17, 1, 23);
+  await assert.rejects(async () => vscode.commands.executeCommand(jiraCommand), /Select a complete Jira issue ID/);
+  await vscode.window.showTextDocument(editor.document);
 }
 
 /** Verify that a saved Behave report opens beside the current feature. */

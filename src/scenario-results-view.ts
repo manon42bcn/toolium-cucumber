@@ -19,6 +19,7 @@ interface LiveLaunch {
   cancelled: boolean;
   terminalRequest?: number;
   terminalProcessId?: number;
+  terminalRevealed?: boolean;
 }
 
 /** Find the file paired with our formatter in an already resolved Behave launch. */
@@ -85,21 +86,30 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
     panel.webview.html = html;
   }
 
-  /** Reveal the launch terminal by shell PID, falling back to the active integrated terminal. */
-  async function showLaunchTerminal(processId?: number): Promise<void> {
-    if (processId !== undefined) {
-      for (const terminal of vscode.window.terminals) {
-        if (await terminal.processId === processId) {
-          terminal.show();
-          return;
-        }
-      }
+  /** Locate the exact integrated terminal reported by VS Code for the launch. */
+  async function launchTerminal(processId?: number): Promise<vscode.Terminal | undefined> {
+    if (processId === undefined) return;
+    for (const terminal of vscode.window.terminals) {
+      if (await terminal.processId === processId) return terminal;
     }
-    const terminal = vscode.window.activeTerminal;
+  }
+
+  /** Reveal the launch terminal, falling back to the active integrated terminal. */
+  async function showLaunchTerminal(launch: LiveLaunch): Promise<void> {
+    launch.terminalRevealed = true;
+    const terminal = await launchTerminal(launch.terminalProcessId) ?? vscode.window.activeTerminal;
     if (terminal) {
       terminal.show();
     } else {
       void vscode.window.showInformationMessage('No integrated terminal is available.');
+    }
+  }
+
+  /** Hide only the matched startup terminal while the launch still owns the results tab. */
+  async function hideStartupTerminal(launch: LiveLaunch): Promise<void> {
+    const terminal = await launchTerminal(launch.terminalProcessId);
+    if (displayedLaunch === launch && !launch.stopped && !launch.terminalRevealed) {
+      terminal?.hide();
     }
   }
 
@@ -110,7 +120,7 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
       return;
     }
     if (message.action === 'terminal' && displayedLaunch) {
-      await showLaunchTerminal(displayedLaunch.terminalProcessId);
+      await showLaunchTerminal(displayedLaunch);
       return;
     }
     if (message.action !== 'location' || !('index' in message) ||
@@ -199,12 +209,17 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
   context.subscriptions.push(
     vscode.commands.registerCommand(openResultsCommand, openSavedReport),
     vscode.debug.registerDebugAdapterTrackerFactory('debugpy', {
-      /** Capture the output file before the debug adapter launches Behave. */
+      /** Follow the launch only when live results are enabled for its workspace folder. */
       createDebugAdapterTracker(session) {
+        const config = vscode.workspace.getConfiguration('tooliumCucumber.execution', session.workspaceFolder?.uri);
+        if (!config.get<boolean>('showScenarioResults', true)) {
+          return;
+        }
         const uri = launchResultsFile(session);
         if (!uri) {
           return;
         }
+        const hideTerminal = config.get<boolean>('hideTerminalOnStart', true);
         const launch: LiveLaunch = { uri, previous: undefined, stopped: false, exited: false, cancelled: false };
         launches.set(session.id, launch);
         return {
@@ -225,7 +240,15 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
             if (message.type === 'response' && message.command === 'runInTerminal' &&
               launch.terminalRequest !== undefined && message.request_seq === launch.terminalRequest && message.success) {
               // VS Code's terminal process ID refers to the shell when the adapter reports both IDs.
-              launch.terminalProcessId = message.body?.shellProcessId ?? message.body?.processId;
+              const processId = message.body?.shellProcessId ?? message.body?.processId;
+              const firstTerminal = launch.terminalProcessId === undefined;
+              if (Number.isSafeInteger(processId) && processId > 0) {
+                launch.terminalProcessId = processId;
+                if (hideTerminal && firstTerminal) {
+                  // VS Code reveals the terminal before sending the runInTerminal response.
+                  void hideStartupTerminal(launch);
+                }
+              }
             }
             if (message.type === 'request' && !launch.exited &&
               (message.command === 'terminate' || message.command === 'disconnect')) {
