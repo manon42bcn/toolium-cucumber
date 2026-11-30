@@ -276,10 +276,14 @@ export function activate(context: vscode.ExtensionContext): void {
       if (feature) {
         const summary = jiraStorySummary(feature);
         if (summary) {
-          const start = new vscode.Position(summary.line, summary.column);
-          const end = summary.length ? start.translate(0, summary.length) : document.lineAt(summary.line).range.end;
+          const first = summary.edits[0];
+          const start = new vscode.Position(first.line, first.column);
+          const end = first.length ? start.translate(0, first.length) : document.lineAt(first.line).range.end;
+          const messages = [];
+          if (summary.missing.length) messages.push(`Feature @US tag is missing: ${summary.missing.join(', ')}.`);
+          if (summary.duplicates.length) messages.push(`Feature @US tag has duplicate Jira IDs: ${summary.duplicates.join(', ')}.`);
           const diagnostic = new vscode.Diagnostic(
-            new vscode.Range(start, end), `Feature @US tag is missing: ${summary.missing.join(', ')}.`,
+            new vscode.Range(start, end), messages.join(' '),
             vscode.DiagnosticSeverity.Warning
           );
           diagnostic.source = 'Toolium Cucumber';
@@ -458,7 +462,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     const corrections = jiraStoryCleanup(feature);
     if (!corrections.length) {
-      vscode.window.setStatusBarMessage('No unreferenced Jira stories in the feature @US tag.', 3000);
+      vscode.window.setStatusBarMessage('No unreferenced or duplicate Jira stories in the feature @US tag.', 3000);
       return;
     }
     await editor.edit((edit) => {
@@ -641,13 +645,15 @@ export function activate(context: vscode.ExtensionContext): void {
         const action = new vscode.CodeAction('Update feature @US tag', vscode.CodeActionKind.QuickFix);
         action.diagnostics = [diagnostic];
         const edit = new vscode.WorkspaceEdit();
-        if (summary.length) {
-          const start = new vscode.Position(summary.line, summary.column);
-          edit.replace(document.uri, new vscode.Range(start, start.translate(0, summary.length)), summary.text);
-        } else {
-          const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-          const indentation = document.lineAt(summary.line).text.slice(0, summary.column);
-          edit.insert(document.uri, new vscode.Position(summary.line, 0), indentation + summary.text + newline);
+        for (const { line, column, length, text } of summary.edits) {
+          if (length) {
+            const start = new vscode.Position(line, column);
+            edit.replace(document.uri, new vscode.Range(start, start.translate(0, length)), text);
+          } else {
+            const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+            const indentation = document.lineAt(line).text.slice(0, column);
+            edit.insert(document.uri, new vscode.Position(line, 0), indentation + text + newline);
+          }
         }
         action.edit = edit;
         return [action];

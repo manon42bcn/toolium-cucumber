@@ -25,11 +25,13 @@ placeholders, such as `@record:<figure>`, as errors on regular scenarios.
 
 The feature-level `@US.` tag is checked against concrete acceptance tags such
 as `@jira.ac.ORBIT-12#AC1,AC2`. Use **Update feature @US tag** from the Quick Fix
-menu to add missing story keys or create the summary. The action preserves
-existing story keys and ignores keys that contain placeholders.
+menu to add missing story keys, remove duplicate Jira IDs, or create the
+summary. Each Jira ID appears once across the feature-level `@US.` tags,
+regardless of how many acceptance criteria refer to it. The action preserves
+other existing story keys and ignores acceptance tags with placeholders.
 
 Run **Toolium Cucumber: Clean Feature @US Tag** from the Command Palette to
-remove existing story keys that have no concrete acceptance tag in the feature.
+remove duplicate story keys and keys with no concrete acceptance tag in the feature.
 The cleanup can be run independently and only removes entries. An empty
 summary tag is removed.
 
