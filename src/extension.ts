@@ -7,7 +7,7 @@ import {
 } from './feature';
 import { PythonLiteral, StepCoverageIssue, StepDefinition, StepIndex, StepSuggestion, stepScaffold } from './step-index';
 import { registerResourceNavigation } from './resources/navigation';
-import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, openJiraIssueUrl } from './jira-bugs';
+import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
 
@@ -198,22 +198,69 @@ export function activate(context: vscode.ExtensionContext): void {
     return result;
   }
 
-  /** Supply the current scenario title to launch.json, or stop launch when there is no target. */
-  function scenarioName(): string {
+  /** Resolve the active file-backed feature or stop the launch before Behave can run. */
+  function activeFeatureForLaunch() {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== language || editor.document.uri.scheme !== 'file') {
-      throw new Error('Open a feature file to select a scenario.');
+      throw new Error('Open a feature file to run Behave.');
     }
-    const { parsed, sections } = analyze(editor.document);
+    const { parsed, sections, allSections } = analyze(editor.document);
     const feature = parsed.document?.feature;
     if (!feature) {
-      throw new Error('Use a valid feature file to select a scenario.');
+      throw new Error('Use a valid feature file to run Behave.');
     }
+    return { editor, feature, sections, allSections };
+  }
+
+  /** Supply the full active feature path as the only target selector in launch.json. */
+  function featurePath(): string {
+    return activeFeatureForLaunch().editor.document.uri.fsPath;
+  }
+
+  /** Supply the current scenario title to launch.json, or stop launch when there is no target. */
+  function scenarioName(): string {
+    const { editor, feature, sections } = activeFeatureForLaunch();
     const scenario = scenarioAtLine(sections, feature.language, editor.selection.active.line);
     if (!scenario?.name.trim()) {
       throw new Error('Place the cursor on a named scenario or scenario outline.');
     }
     return scenario.name;
+  }
+
+  /** Supply a literal Jira tag filter for the active feature, prompting if no ID is selected. */
+  async function scenarioJiraTag(): Promise<string> {
+    const { editor, allSections } = activeFeatureForLaunch();
+    const { document, selection } = editor;
+    const { line, character } = selection.active;
+    if (selection.isEmpty) {
+      for (const section of allSections) {
+        const tag = section.tags.find(({ line: tagLine, column, name }) =>
+          tagLine === line && character >= column && character < column + name.length);
+        const filter = tag?.name.startsWith('@jira.') ? jiraScenarioTag(tag.name) : undefined;
+        if (filter) return filter;
+      }
+    } else {
+      const filter = jiraScenarioTag(document.getText(selection));
+      if (filter) return filter;
+      throw new Error('Select a complete Jira issue ID or an @jira. execution tag.');
+    }
+
+    const value = await vscode.window.showInputBox({
+      prompt: 'Enter the Jira issue ID for this feature',
+      placeHolder: 'TOOLIUM-123',
+      /** Validate the input before VS Code passes it to Behave. */
+      validateInput(value) {
+        return jiraScenarioTag(value) ? undefined : 'Enter a complete Jira issue ID or an @jira. execution tag.';
+      }
+    });
+    const filter = value === undefined ? undefined : jiraScenarioTag(value);
+    if (!filter) {
+      throw new Error('Jira scenario selection was cancelled.');
+    }
+    if (vscode.window.activeTextEditor?.document !== document) {
+      throw new Error('The active feature changed. Start the Behave launch again.');
+    }
+    return filter;
   }
 
   /** Supply the packaged formatter's import directory to a launch configuration. */
@@ -1106,6 +1153,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('toolium-cucumber.openJiraIssue', openJiraIssue),
     vscode.commands.registerCommand('toolium-cucumber.findByTag', findByTag),
     vscode.commands.registerCommand('toolium-cucumber.scenarioName', scenarioName),
+    vscode.commands.registerCommand('toolium-cucumber.featurePath', featurePath),
+    vscode.commands.registerCommand('toolium-cucumber.scenarioJiraTag', scenarioJiraTag),
     vscode.commands.registerCommand('toolium-cucumber.behaveFormatterPath', behaveFormatterPath),
     vscode.commands.registerCommand('toolium-cucumber.goToStepDefinition', goToStepDefinition)
   );

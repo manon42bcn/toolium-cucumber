@@ -31,9 +31,9 @@ export function jiraBugId(value: string, prefixes: ReadonlySet<string>): string 
 
 /** Build an HTTP(S) Jira issue URL from a configured template and a complete ID. */
 export function jiraIssueUrl(template: string, value: string): string | undefined {
-  const id = value.trim().toUpperCase();
+  const id = jiraIssueId(value);
   const source = template.trim();
-  if (!issueIdPattern.test(id) || !/^https?:\/\//i.test(source) || !source.includes('(id)')) {
+  if (!id || !/^https?:\/\//i.test(source) || !source.includes('(id)')) {
     return;
   }
   try {
@@ -42,6 +42,24 @@ export function jiraIssueUrl(template: string, value: string): string | undefine
   } catch {
     return;
   }
+}
+
+/** Normalize a complete Jira issue ID without requiring a configured project prefix. */
+export function jiraIssueId(value: string): string | undefined {
+  const id = value.trim().toUpperCase();
+  return issueIdPattern.test(id) ? id : undefined;
+}
+
+/** Build a literal Behave tag filter from an issue ID or an existing execution tag. */
+export function jiraScenarioTag(value: string): string | undefined {
+  const text = value.trim();
+  if (text.startsWith('@jira.')) {
+    const id = text.slice(6);
+    // Keep the spelling of an existing tag because Behave matches tags case-sensitively.
+    return id === id.trim() && jiraIssueId(id) ? text : undefined;
+  }
+  const id = jiraIssueId(text);
+  return id ? `@jira.${id}` : undefined;
 }
 
 /** Open a resolved URL using the preferred browser, falling back if the integrated browser is unavailable. */
