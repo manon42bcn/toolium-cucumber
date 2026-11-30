@@ -283,6 +283,9 @@ To format features when saving, enable the standard VS Code setting for Gherkin:
 ## Development
 
 Run `npm ci` to install dependencies and `npm test` to build and run the tests.
+Run `npm run package` to create the VSIX in `dist/`. The VSIX includes the
+bundled extension, its third-party notices, and the runtime assets listed in
+`.vscodeignore`.
 Press F5 in VS Code to launch an Extension Development Host and try the
 `test/fixtures/observatory.feature` example.
 
