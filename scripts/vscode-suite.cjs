@@ -222,9 +222,9 @@ async function testResourceNavigation(workspace) {
 /** Verify the Jira summary quick fix updates only the feature-level tag. */
 async function testJiraSummary(workspace) {
   const uri = await write(workspace, 'jira/figures.feature', [
-    '@US.ORBIT-4:ORBIT-8 @smoke',
+    '@US.ORBIT-4:ORBIT-8:orbit-4 @smoke',
     'Feature: Draw figures',
-    '  @jira.ac.ORBIT-4#AC1 @jira.ac.ORBIT-7#AC1,AC2',
+    '  @jira.ac.ORBIT-4#AC1 @jira.ac.ORBIT-4#AC2 @jira.ac.ORBIT-7#AC1,AC2',
     '  Scenario: Record a figure',
     '    Given a circle'
   ].join('\n'));
@@ -232,7 +232,8 @@ async function testJiraSummary(workspace) {
   await vscode.window.showTextDocument(document);
   const entries = await waitForDiagnostics(uri, (items) => items.some(({ code }) => code === 'missing-jira-stories'));
   const diagnostic = entries.find(({ code }) => code === 'missing-jira-stories');
-  assert.equal(document.getText(diagnostic.range), '@US.ORBIT-4:ORBIT-8');
+  assert.equal(document.getText(diagnostic.range), '@US.ORBIT-4:ORBIT-8:orbit-4');
+  assert.match(diagnostic.message, /duplicate Jira IDs: ORBIT-4/);
   const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', uri, diagnostic.range, 'quickfix');
   const action = actions.find(({ title }) => title === 'Update feature @US tag');
   assert.ok(action?.edit);

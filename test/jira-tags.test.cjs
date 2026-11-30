@@ -21,8 +21,8 @@ test('adds missing Jira stories once while retaining existing story order and ex
     '      | figure |',
     '      | moon   |'
   ]), {
-    missing: ['ORBIT-2', 'ORBIT-5'], line: 0, column: 7, length: '@US.ORBIT-8:ORBIT-4'.length,
-    text: '@US.ORBIT-8:ORBIT-4:ORBIT-2:ORBIT-5'
+    missing: ['ORBIT-2', 'ORBIT-5'], duplicates: [],
+    edits: [{ line: 0, column: 7, length: '@US.ORBIT-8:ORBIT-4'.length, text: '@US.ORBIT-8:ORBIT-4:ORBIT-2:ORBIT-5' }]
   });
 });
 
@@ -35,7 +35,28 @@ test('inserts a missing feature summary after the dialect directive and before t
     '  Rule: Use a telescope',
     '    Scenario: Track the moon',
     '      Given a telescope'
-  ]), { missing: ['ORBIT-1'], line: 1, column: 0, length: 0, text: '@US.ORBIT-1' });
+  ]), { missing: ['ORBIT-1'], duplicates: [], edits: [{ line: 1, column: 0, length: 0, text: '@US.ORBIT-1' }] });
+});
+
+test('reports duplicate Jira IDs within and across summary tags even when all referenced stories are present', () => {
+  const first = '@US.ORBIT-2:orbit-2:ORBIT-8';
+  const second = '@US.ORBIT-2';
+  const lines = [
+    `${first} ${second} @smoke`,
+    'Feature: Track objects',
+    '  @jira.ac.ORBIT-2#AC1 @jira.ac.ORBIT-2#AC2,AC3',
+    '  Scenario: Observe the moon',
+    '    Given a telescope'
+  ];
+  assert.deepEqual(correction(lines), {
+    missing: [], duplicates: ['ORBIT-2'],
+    edits: [
+      { line: 0, column: 0, length: first.length, text: '@US.ORBIT-2:ORBIT-8' },
+      { line: 0, column: first.length + 1, length: second.length, text: '' }
+    ]
+  });
+  const { document } = parseFeature(lines.join('\n'));
+  assert.deepEqual(jiraStoryCleanup(document.feature).map(({ text }) => text), ['@US.ORBIT-2', '']);
 });
 
 test('ignores dynamic references and accepts a summary that already covers the feature', () => {
