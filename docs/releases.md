@@ -143,9 +143,14 @@ contain commands as argument lists. The optional `assets` array contains
 relative globs, each of which must match at least one file. Asset basenames
 must be unique.
 
-For a VS Code extension that uses npm, configure the prepare job to install
-the project’s Node version and set the package command and asset glob, for
-example `npm run package` and `dist/*.vsix`. Publish to Marketplace manually.
+Toolium Cucumber uses the Node version in `.nvmrc` and the locked VSCE dependency.
+Run `npm ci` and `npm run package` to build a local VSIX in `dist/`. CI uploads
+the VSIX as the `vsix` artifact for 14 days. The stable release workflow attaches
+the VSIX built from the stable commit to the GitHub Release.
+
+Set the repository variable `RELEASE_AUTOMATION_ENABLED` to `true` and configure
+`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` for the release GitHub App
+before using automated stable releases.
 
 ### Publish and retry
 

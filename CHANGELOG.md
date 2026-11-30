@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build a downloadable VSIX in CI and attach the stable package to GitHub Releases.
+
 ## 0.1.1 - 2026-11-27
 
 No changelog entries.

@@ -33,6 +33,10 @@ jobs:
           ref: ${{ env.PROMOTION_SHA }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - name: Test and package the stable commit
         id: prepare
         run: |
