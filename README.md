@@ -212,6 +212,14 @@ from the Command Palette or editor context menu. The context menu offers the
 command when the cursor is inside a recognized placeholder. A single match opens directly.
 When several equally specific destinations match, choose a file and line.
 
+Hover over a literal LANG, CONF, TOOLIUM, or POE reference to preview its
+value and source file. For LANG, an explicit suffix such as `::en` takes
+precedence over `[TestExecution] language` in the Toolium CFG files.
+`local-toolium.cfg` overrides `toolium.cfg` in the same directory. When the
+configured language cannot be inferred, the hover can list available
+translations. CONF shows matching scalar values per file, and POE shows
+the definitions from the matching local exports.
+
 | Reference | Destination |
 | --- | --- |
 | `[LANG:observatory.status::en]` | A YAML mapping key or its explicit language. |

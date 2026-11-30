@@ -178,7 +178,7 @@ async function testFeatureComments(workspace) {
   assert.deepEqual(entries.map(({ range }) => range.start.line), [3]);
 }
 
-/** Verify resource completion, direct navigation, and references with unsaved resource edits. */
+/** Verify resource preview, completion, navigation, and references with unsaved edits. */
 async function testResourceNavigation(workspace) {
   const resource = await write(workspace, 'acceptance/resources/language/observatory.yaml', [
     'observatory:',
@@ -208,6 +208,8 @@ async function testResourceNavigation(workspace) {
   await vscode.window.showTextDocument(sourceDocument, { selection: new vscode.Range(position, position) });
   const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', source, position);
   assert.ok(hover.flatMap(({ contents }) => contents).some(({ value }) => value.includes('command:toolium-cucumber.openResource')));
+  const hoverText = hover.flatMap(({ contents }) => contents).map(({ value }) => value).join('\n');
+  assert.match(hoverText, /Welcome.*observatory/);
   await vscode.commands.executeCommand('toolium-cucumber.openResource', source);
   assert.equal(vscode.window.activeTextEditor.document.uri.toString(), resource.toString());
   assert.equal(vscode.window.activeTextEditor.selection.start.line, 2);

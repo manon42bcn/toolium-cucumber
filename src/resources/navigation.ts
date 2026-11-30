@@ -1,7 +1,8 @@
 import { registerPlaceholderDecorations } from './placeholderDecorations';
 import { registerUsageProviders } from './usages';
 import { configuredBases, resourceConfiguration } from './paths';
-import { findResourceFiles } from './resources';
+import { findResourceFiles, poeOptions } from './resources';
+import { resourcePreview } from './preview';
 import { completionProvider } from './completionProvider';
 import * as vscode from 'vscode';
 import { filePathSegments, referenceAt, resolveJson, resolvePoe, resolveToolium, resolveYaml } from './resolver';
@@ -56,11 +57,7 @@ export async function resolveResourceLinks(
       const text = resource.getText();
       const resolvedPath = (isPoe || isToolium) ? undefined : (isConf ? resolveJson : resolveYaml)(text, ref.path);
       const matches = isToolium ? resolveToolium(text, ref.value)
-        : isPoe ? resolvePoe(text, ref.value, {
-          searchType: config.get<'exact' | 'contains'>('poeditorSearchType', 'exact'),
-          keyField: config.get<string>('poeditorKeyField', 'reference'),
-          prefixes: config.get<string[]>('poeditorPrefixes', [])
-        }) : resolvedPath ? [resolvedPath] : [];
+        : isPoe ? resolvePoe(text, ref.value, poeOptions(config)) : resolvedPath ? [resolvedPath] : [];
       for (const resolved of matches) {
         const target = resource.positionAt(resolved.offset);
         const range = resource.getWordRangeAtPosition(target) ?? new vscode.Range(target, target);
@@ -122,8 +119,8 @@ export function registerResourceNavigation(context: vscode.ExtensionContext): vo
     vscode.workspace.onDidChangeWorkspaceFolders(refreshResourceContext),
     vscode.commands.registerCommand('toolium-cucumber.openResource', openResource),
     vscode.languages.registerHoverProvider(selector, {
-      /** Link to the direct command without reading any resource files during hover. */
-      provideHover(document, position) {
+      /** Preview a literal resource and retain the direct navigation link. */
+      async provideHover(document, position, token) {
         const ref = referenceAt(document.lineAt(position.line).text, position.character);
         if (!ref || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
         const request = JSON.stringify([{
@@ -135,8 +132,20 @@ export function registerResourceNavigation(context: vscode.ExtensionContext): vo
         const markdown = new vscode.MarkdownString(
           `[Open resource](command:toolium-cucumber.openResource?${args})`);
         markdown.isTrusted = { enabledCommands: ['toolium-cucumber.openResource'] };
-        return new vscode.Hover(markdown,
-          new vscode.Range(position.line, ref.start, position.line, ref.end));
+        const range = new vscode.Range(position.line, ref.start, position.line, ref.end);
+        if (ref.value.includes('<')) return new vscode.Hover(markdown, range);
+        try {
+          const values = await resourcePreview(document.uri, ref, token);
+          if (token.isCancellationRequested) return;
+          if (values.length) {
+            const preview = new vscode.MarkdownString();
+            preview.appendText(values.join('\n\n'));
+            return new vscode.Hover([preview, markdown], range);
+          }
+        } catch {
+          // A failed preview should still offer direct navigation.
+        }
+        return token.isCancellationRequested ? undefined : new vscode.Hover(markdown, range);
       }
     }),
     vscode.languages.registerCompletionItemProvider(selector, completionProvider, ':', '.')
