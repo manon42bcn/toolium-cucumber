@@ -1,9 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { uri, createVscode, loadWithVscode } = require('./helpers/vscode');
+const token = { isCancellationRequested: false };
 
 /** Capture resource hover, command, and navigation calls for an invented editor. */
-function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/repo/example.feature')) {
+function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/repo/example.feature'), resources) {
   let hover, command, selectionChanged, activeEditorChanged;
   const settings = {};
   const definitions = [], opened = [], messages = [], contexts = [];
@@ -12,7 +13,12 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
     languageId: 'gherkin', lineAt: () => ({ text }) };
   const vscode = createVscode({
     Position: class { constructor(line, character) { Object.assign(this, { line, character }); } },
-    MarkdownString: class { constructor(value) { this.value = value; } },
+    MarkdownString: class {
+      /** Store the initial Markdown supplied by a provider. */
+      constructor(value = '') { this.value = value; }
+      /** Store resource content separately from the trusted command link. */
+      appendText(value) { this.value += value; }
+    },
     Hover: class { constructor(contents, range) { Object.assign(this, { contents, range }); } },
     ProgressLocation: { Notification: 15 },
     commands: {
@@ -27,9 +33,16 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
       getWorkspaceFolder: () => ({ uri: uri('/repo') }),
       getConfiguration: () => ({ get: (key, fallback) => settings[key] ?? fallback }),
       asRelativePath: target => target.path,
-      findFiles: async () => { searches++; return Array.from({ length: targets }, (_, i) => uri(`/repo/${i}.yml`)); },
-      openTextDocument: async () => ({ getText: () => 'screen:\n  title: Value',
-        positionAt: character => ({ line: 1, character }), getWordRangeAtPosition: () => undefined })
+      findFiles: async (pattern) => {
+        searches++;
+        if (resources) return Object.keys(resources).filter((path) => path.startsWith(pattern.base.path + '/')).map(uri);
+        return Array.from({ length: targets }, (_, i) => uri(`/repo/${i}.yml`));
+      },
+      openTextDocument: async (target) => {
+        if (resources && !(target.path in resources)) throw new Error('Missing fixture');
+        return { getText: () => resources?.[target.path] ?? 'screen:\n  title: Value',
+          positionAt: character => ({ line: 1, character }), getWordRangeAtPosition: () => undefined };
+      }
     },
     window: {
       activeTextEditor: { document, selection: { active: { line: 0, character: 3 } } },
@@ -47,17 +60,41 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
     window: vscode.window, settings, opened, messages, document, searches: () => searches };
 }
 
-test('hover is lightweight for every placeholder kind and trusts only the direct command', () => {
-  for (const text of ['[LANG:screen.<name>]', '[CONF:screen.title]', '[POE:screen:title]',
-    '[FILE:a.txt]', '[FILE_UTF8:a.txt]', '[BASE64:a.txt]', '[TOOLIUM:Section_option]']) {
+test('dynamic and file hovers skip resource discovery and trust only the direct command', async () => {
+  for (const text of ['[LANG:screen.<name>]', '[FILE:a.txt]', '[FILE_UTF8:a.txt]', '[BASE64:a.txt]']) {
     const f = fixture(text);
-    const result = f.hover.provideHover(f.document, { line: 0, character: 3 });
+    const result = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
     assert.match(result.contents.value, /command:toolium-cucumber.openResource/);
     assert.deepEqual(result.contents.isTrusted, { enabledCommands: ['toolium-cucumber.openResource'] });
     assert.equal(f.searches(), 0);
   }
   const f = fixture('[LANG:screen.title');
-  assert.equal(f.hover.provideHover(f.document, { line: 0, character: 3 }), undefined);
+  assert.equal(await f.hover.provideHover(f.document, { line: 0, character: 3 }, token), undefined);
+});
+
+test('previews explicit language ahead of CFG overrides and shows literal values for all supported resources', async () => {
+  const resources = {
+    '/repo/acceptance/resources/language/sky.yaml': 'screen:\n  title:\n    en: English sky\n    es: Cielo\n    pt: Céu',
+    '/repo/acceptance/settings/toolium.cfg': '[TestExecution]\nlanguage = es\n[Observatory]\nmode = base',
+    '/repo/acceptance/settings/local-toolium.cfg': '[TestExecution]\nlanguage = pt\n[Observatory]\nmode = local',
+    '/repo/acceptance/settings/global-properties.json': '{"screen":{"title":"Base title"}}',
+    '/repo/acceptance/settings/sandbox-properties.json': '{"screen":{"title":"Sandbox title"}}',
+    '/repo/acceptance/resources/poeditor/sky.json': '[{"reference":"sky:title","definition":"Night sky"}]'
+  };
+  for (const [placeholder, expected, excluded] of [
+    ['[LANG:screen.title::en]', /en: English sky/, /Cielo|Céu/],
+    ['[LANG:screen.title]', /pt: Céu/, /Cielo|English sky/],
+    ['[CONF:screen.title]', /Base title[\s\S]*Sandbox title/, /Night sky/],
+    ['[TOOLIUM:Observatory_mode]', /local-toolium.cfg · local/, /· base/],
+    ['[POE:sky:title]', /sky.json · Night sky/, /Sandbox title/]
+  ]) {
+    const f = fixture(placeholder, 1, undefined, resources);
+    const { contents: [preview, link] } = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
+    assert.match(preview.value, expected);
+    assert.doesNotMatch(preview.value, excluded);
+    assert.equal(preview.isTrusted, undefined);
+    assert.deepEqual(link.isTrusted, { enabledCommands: ['toolium-cucumber.openResource'] });
+  }
 });
 
 test('resource navigation does not register a definition provider', () => {
@@ -102,15 +139,17 @@ test('direct command opens a single result and selects among multiple results', 
 
 test('hover command validates source version and placeholder before resolving', async () => {
   const f = fixture();
-  const result = f.hover.provideHover(f.document, { line: 0, character: 3 });
-  const encoded = result.contents.value.match(/\?([^)]*)\)/)[1];
+  const result = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
+  const link = Array.isArray(result.contents) ? result.contents.at(-1) : result.contents;
+  const searches = f.searches();
+  const encoded = link.value.match(/\?([^)]*)\)/)[1];
   const [request] = JSON.parse(decodeURIComponent(encoded));
   f.document.version++;
   await f.command(request);
-  assert.equal(f.searches(), 0);
+  assert.equal(f.searches(), searches);
   f.document.version--;
   await f.command({ ...request, text: '[LANG:other]' });
-  assert.equal(f.searches(), 0);
+  assert.equal(f.searches(), searches);
   await f.command(request);
   assert.equal(f.opened.length, 1);
 });
@@ -122,7 +161,7 @@ test('hover command preserves the source URI and placeholder through both query 
     ['/repo/My Project/example#100%.feature', 'file:///repo/My%20Project/example%23100%25.feature']
   ]) {
     const f = fixture(placeholder, 1, { ...uri(path), toString: () => serialized });
-    const result = f.hover.provideHover(f.document, { line: 0, character: 3 });
+    const result = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
     const encoded = result.contents.value.match(/\?([^)]*)\)/)[1];
     const [request] = JSON.parse(decodeURIComponent(decodeURIComponent(encoded)));
     assert.equal(request.uri, serialized);

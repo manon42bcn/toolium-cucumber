@@ -132,10 +132,15 @@ export interface PoeOptions {
  * @returns Matching key-field locations, or an empty list for invalid input.
  */
 export function resolvePoe(source: string, reference: string, options: PoeOptions = {}): Match[] {
+  return poeEntries(source, reference, options).map(({ match }) => match);
+}
+
+/** Match POEditor entries once for source navigation and definition previews. */
+export function poeEntries(source: string, reference: string, options: PoeOptions = {}) {
   const root = jsonTree(source);
   if (root?.type !== 'array') return [];
   const prefixes = [...(options.prefixes ?? []), ''];
-  const matches: Match[] = [];
+  const matches: { match: Match; definition?: string }[] = [];
   for (let priority = 0; priority < prefixes.length; priority++) {
     const prefix = prefixes[priority];
     const parts = reference.split(':');
@@ -147,12 +152,21 @@ export function resolvePoe(source: string, reference: string, options: PoeOption
       const value = property?.children?.[1];
       if (value?.type !== 'string') continue;
       if (options.searchType === 'contains' ? value.value.includes(candidate) : value.value === candidate) {
-        matches.push({ offset: value.offset, depth: 1,
-          ...(options.prefixes?.length ? { priority } : {}) });
+        const definition = jsonChild(entry, 'definition')?.value;
+        matches.push({
+          match: { offset: value.offset, depth: 1, ...(options.prefixes?.length ? { priority } : {}) },
+          definition: definition?.type === 'string' ? definition.value : undefined
+        });
       }
     }
   }
   return matches;
+}
+
+/** Read the declared CFG option value from an offset returned by resolveToolium. */
+export function tooliumOptionValue(source: string, offset: number): string {
+  const end = source.indexOf('\n', offset);
+  return source.slice(offset, end < 0 ? undefined : end).replace(/^[^:=]*[:=]/, '').trim();
 }
 
 /**
