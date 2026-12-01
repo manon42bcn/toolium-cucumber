@@ -12,7 +12,7 @@ test('launches an exact scenario with the selected project configuration in eith
   };
   const launches = [base, { ...base, name: 'Other Behave' }, { ...base, args: ['${file}'] }];
   const calls = [];
-  const { chooseScenarioLaunch, startScenarioLaunch } = loadWithVscode('../scenario-launch', {
+  const { chooseBehaveLaunch, startBehaveLaunch } = loadWithVscode('../scenario-launch', {
     workspace: {
       /** Return the launch settings for the requested workspace. */
       getConfiguration(section, scope) {
@@ -36,10 +36,10 @@ test('launches an exact scenario with the selected project configuration in eith
       }
     }
   });
-  const launch = await chooseScenarioLaunch(folder);
+  const launch = await chooseBehaveLaunch(folder, 'scenario');
   const target = '/invented/features/cart.feature:19';
-  await startScenarioLaunch(folder, launch, target, true);
-  await startScenarioLaunch(folder, launch, target, false);
+  await startBehaveLaunch(folder, launch, 'scenario', target, true);
+  await startBehaveLaunch(folder, launch, 'scenario', target, false);
   const resolved = { ...launch, args: [target, '--tags', '@smoke'] };
   assert.deepEqual(calls, [[folder, resolved, { noDebug: true }], [folder, resolved, { noDebug: false }]]);
   assert.equal(launch.args[0], marker);

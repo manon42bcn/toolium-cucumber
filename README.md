@@ -137,12 +137,14 @@ arguments. Save the feature before launching. The command uses the scenario's
 header line from anywhere in its block, including its Examples. Selecting a
 Scenario Outline runs all of its rows eligible under the project's skip rules.
 
-Use **Run** or **Debug** above a scenario or outline header to launch the same
-target directly. **Run** ignores breakpoints and **Debug** honors them. The
-buttons use the project's Behave launch configuration containing
+Use the native play control in the editor gutter to run a scenario or outline.
+Right-click the control to debug it. The scenarios in open feature files
+also appear in the **Testing** view. **Run** ignores breakpoints and
+**Debug** honors them. Both use the project's Behave launch configuration containing
 `${command:toolium-cucumber.scenarioTarget}`. If several configurations use
 that argument, VS Code prompts you to choose one. Existing name-based launches
 can still use `${command:toolium-cucumber.scenarioName}` with Behave's `-n` filter.
+If the gutter control is hidden, check VS Code's `testing.gutterEnabled` setting.
 
 ### Select scenarios by Jira issue ID
 
@@ -174,6 +176,11 @@ want live results. Select the new configuration in **Run and Debug**, open
 a saved feature file, and press F5 from anywhere in the file. The command
 validates the active feature, then Behave runs that file with the project's
 usual filters and skip rules.
+
+You can also click the play control beside the `Feature:` header to run the
+whole file, or right-click it to debug. The control uses the `debugpy` launch
+configuration containing `${command:toolium-cucumber.featurePath}` and
+launches Behave once for the file.
 
 ## Choose a directory to run with F5
 
