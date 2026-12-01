@@ -96,6 +96,20 @@ The extension looks for a nearby `.venv` and then uses Python on PATH. Set
 Use `tooliumCucumber.stepImportPaths` for extra source roots, such as an editable
 package whose location is configured by a Python startup hook.
 
+## Follow editor links
+
+Use Cmd-click on macOS or Ctrl-click on Windows and Linux to navigate from
+a Gherkin step or a supported `execute_steps` literal to its Python definition.
+Clicking a Toolium placeholder with the same modifier opens the resource instead,
+including when the placeholder occurs inside a step. Jira IDs in `@jira.` and
+`@US.` tags open the configured Jira URL.
+
+To run a single scenario or outline with the same gesture, enable
+`tooliumCucumber.navigation.runScenarioOnClick` and click its title in a saved
+feature. This uses the project's Behave scenario launch without debugging.
+Use the Testing gutter control or F5 to run a whole feature.
+VS Code's multi-cursor setting determines the navigation modifier.
+
 ## Complete and inspect steps
 
 Type a step keyword and a space, or invoke **Trigger Suggest** from the Command
