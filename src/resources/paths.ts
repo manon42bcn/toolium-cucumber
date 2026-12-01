@@ -23,6 +23,7 @@ export function resourceRelativePath(
     return;
   }
   if (platform === 'win32' && uri.scheme === 'file') {
+    // Windows paths can differ in casing. Its relative-path rules also handle drive and UNC boundaries.
     const path = win32.relative(base.fsPath, uri.fsPath);
     if (!win32.isAbsolute(path) && path !== '..' && !path.startsWith('..\\')) {
       return path.replaceAll('\\', '/');

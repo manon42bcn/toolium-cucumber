@@ -119,6 +119,48 @@
       ],
       "stopOnEntry": false,
       "justMyCode": false
+    },
+    {
+      "name": "Toolium Cucumber: Scenario by Name",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.featurePath}",
+        "-n",
+        "${command:toolium-cucumber.scenarioName}",
+        "--format",
+        "toolium_cucumber_results:ResultsFormatter",
+        "--outfile",
+        "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+        "--format",
+        "pretty"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
+    },
+    {
+      "name": "Toolium Cucumber: Scenario at Cursor (Terminal Only)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.scenarioTarget}"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
     }
   ]
 }

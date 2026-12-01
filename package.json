@@ -2,7 +2,7 @@
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
-  "version": "0.2.0",
+  "version": "1.0.0-dev.0",
   "publisher": "manon42bcn",
   "repository": {
     "type": "git",
@@ -84,6 +84,67 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
+        "tooliumCucumber.formatter.jiraStoryLineLength": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 8,
+          "maximum": 1000,
+          "scope": "resource",
+          "description": "Maximum line length for feature-level @US tags. Long tags wrap between Jira IDs."
+        },
+        "tooliumCucumber.formatter.paddingSymbol": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "space",
+            "tab"
+          ],
+          "default": "editor",
+          "scope": "resource",
+          "description": "Indentation symbol for feature formatting. Editor uses the active editor's indentation style."
+        },
+        "tooliumCucumber.formatter.paddings": {
+          "type": "array",
+          "default": [],
+          "scope": "resource",
+          "description": "Absolute indentation counts for Gherkin keywords and Toolium Actions headings.",
+          "items": {
+            "type": "object",
+            "required": [
+              "keyword",
+              "padding"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "keyword": {
+                "type": "string",
+                "minLength": 1
+              },
+              "padding": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              }
+            }
+          }
+        },
+        "tooliumCucumber.formatter.tablePadding": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 0,
+          "maximum": 1000,
+          "scope": "resource",
+          "description": "Absolute indentation count for Gherkin table rows. Null uses the indentation of the containing step or Examples block."
+        },
+        "tooliumCucumber.formatter.consecutiveBlankLinesToOne": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Reduce consecutive blank lines to one outside doc strings and Toolium action bodies."
+        },
         "tooliumCucumber.execution.showScenarioResults": {
           "type": "boolean",
           "default": true,

@@ -113,12 +113,14 @@ export function registerScenarioTesting(context: vscode.ExtensionContext,
     const run = controller.createTestRun(request);
     const selectedLaunches = new Map<string, vscode.DebugConfiguration | undefined>();
     const excluded = new Set(request.exclude);
+    // VS Code can exclude a scenario while including its parent feature in the same request.
+    const partiallyExcluded = new Set(request.exclude?.map((item) => item.parent));
     const selected = new Set<vscode.TestItem>();
 
     /** Keep a full feature as one launch unless its selected scenarios are explicitly narrowed. */
     function collect(item: vscode.TestItem): void {
       if (excluded.has(item) || (item.parent && excluded.has(item.parent))) return;
-      if (!item.parent && [...excluded].some((child) => child.parent === item)) {
+      if (!item.parent && partiallyExcluded.has(item)) {
         item.children.forEach(collect);
       } else {
         selected.add(item);

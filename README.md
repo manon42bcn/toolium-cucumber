@@ -1,16 +1,25 @@
 # Toolium Cucumber
 
-A VS Code extension for editing `.feature` files in Toolium projects.
+A VS Code extension for editing and running `.feature` files in projects
+using Toolium or Toolium Telefónica.
+
+For more about the framework, see the [Toolium documentation](https://toolium.readthedocs.io/en/latest/)
+and the [Toolium package on PyPI](https://pypi.org/project/toolium/).
 
 ## Install the extension
 
 Download the `.vsix` from [GitHub Releases](https://github.com/manon42bcn/toolium-cucumber/releases).
-For a build under review, download and extract the `vsix` artifact from the
-corresponding GitHub Actions CI run.
+Development builds are available through the
+[VSIX build instructions](https://github.com/manon42bcn/toolium-cucumber/blob/main/CONTRIBUTING.md#local-development-and-vsix-builds).
 
 In VS Code, run **Extensions: Install from VSIX...** from the Command Palette
 and select the downloaded file. If you installed a development build packaged
 without a publisher, uninstall that copy before installing this one.
+
+The extension requires VS Code 1.95 or later and registers `.feature` files
+as Gherkin. If another extension assigns a different language, select
+**Gherkin** in the status bar or set `"files.associations": { "*.feature": "gherkin" }`
+in your settings.
 
 ## Edit Gherkin features
 
@@ -18,8 +27,7 @@ The extension highlights Gherkin syntax and supports line comments, section fold
 and navigation in the Outline view. Syntax validation uses the dialect specified
 by `# language` and defaults to English.
 
-Hover over a section heading to see its effective tags and where they were
-declared. Run **Toolium Cucumber: Find by Tag in This Feature** to jump to a
+Run **Toolium Cucumber: Find by Tag in This Feature** to jump to a
 section with a matching declared or inherited tag. The extension marks tags with
 placeholders, such as `@record:<figure>`, as errors on regular scenarios.
 
@@ -29,6 +37,11 @@ menu to add missing story keys, remove duplicate Jira IDs, or create the
 summary. Each Jira ID appears once across the feature-level `@US.` tags,
 regardless of how many acceptance criteria refer to it. The action preserves
 other existing story keys and ignores acceptance tags with placeholders.
+Separate IDs in a summary with colons. Format Document normalizes comma
+separators between concrete Jira IDs, removes duplicate IDs across the
+feature header, and wraps long summaries onto lines that each start with
+`@US.`. Set `tooliumCucumber.formatter.jiraStoryLineLength` to change the
+default limit of 120 characters. Acceptance tags keep their own syntax.
 
 Run **Toolium Cucumber: Clean Feature @US Tag** from the Command Palette to
 remove duplicate story keys and keys with no concrete acceptance tag in the feature.
@@ -56,6 +69,8 @@ ID selected. You can also run it from the Command Palette and enter the ID at
 the prompt. The URL template is empty by default.
 Opening an issue only requires its full ID and the URL template. Prefixes
 filter feature reference searches.
+Use `issuePrefixes` when migrating from the deprecated `bugPrefixes` key.
+An explicit empty `issuePrefixes` list disables reference searches.
 
 The command uses the system browser by default. Set
 `tooliumCucumber.jira.openInIntegratedBrowser` to `true` in your VS Code user
@@ -96,6 +111,17 @@ The extension looks for a nearby `.venv` and then uses Python on PATH. Set
 Use `tooliumCucumber.stepImportPaths` for extra source roots, such as an editable
 package whose location is configured by a Python startup hook.
 
+## Follow editor links
+
+Use Cmd-click on macOS or Ctrl-click on Windows and Linux to navigate from
+a Gherkin step or a supported `execute_steps` literal to its Python definition.
+Clicking a Toolium placeholder with the same modifier opens the resource instead,
+including when the placeholder occurs inside a step. Jira IDs in `@jira.` and
+`@US.` tags open the configured Jira URL.
+
+Use the Testing gutter control or F5 to run a scenario, outline, or feature.
+VS Code's multi-cursor setting determines the navigation modifier.
+
 ## Complete and inspect steps
 
 Type a step keyword and a space, or invoke **Trigger Suggest** from the Command
@@ -109,20 +135,34 @@ In Python, completion also works on lines inside a multiline literal passed to
 Suggest** if suggestions do not open while typing
 inside the string. Shared Python modules receive suggestions from the suites
 that import them.
+To show suggestions automatically in Python strings, set
+`editor.quickSuggestions.strings` to `"on"` in the `[python]` settings block.
+
+## Configuration examples
+
+- [settings.example.json](docs/settings.example.json) includes all current
+  Toolium Cucumber settings and the VS Code settings used for Gherkin editing,
+  formatting, Python string suggestions, and Testing gutter controls. Copy
+  it to `.vscode/settings.json` or merge the relevant keys into your existing
+  workspace or user settings. VS Code applies the extension's defaults
+  when these settings are absent.
+- [launch.example.json](docs/launch.example.json) includes launch configurations
+  for the scenario at the cursor, the active feature, a selected directory,
+  Jira filtering, legacy name matching, and terminal-only execution. Copy
+  it to `.vscode/launch.json` or merge the entries you need into the existing
+  `configurations` array. The examples share a report path. Use distinct
+  paths for simultaneous launches.
+
+Both files are included in the VSIX. Adjust the working directory,
+environment file, and output path to match your project. To try Jira
+navigation and reference searches, supply your Jira URL template and project
+keys as described above. On Windows, use `;` between paths in `PYTHONPATH`.
 
 ## Select a scenario for F5
 
-The VSIX includes a [launch template](docs/launch.example.json) with
-configurations for a scenario, a feature, a directory, and Jira filtering.
-Copy the entries you need into the `configurations` array in
-`.vscode/launch.json`. Adjust the working directory, environment file, and
-output path to match your project. On Windows, use `;` between paths in
-`PYTHONPATH`.
-
-The VSIX also includes [example settings](docs/profile-settings.jsonc).
-Copy the relevant entries into the profile settings or
-`.vscode/settings.json` in your project. VS Code applies the extension's
-defaults when those settings are absent.
+To run or debug from VS Code, install Microsoft's Python Debugger extension
+and use an interpreter with your project's Behave and Toolium dependencies.
+The Testing gutter controls require a trusted workspace.
 
 In your `debugpy` launch configuration for the `behave` module, use a single
 target argument to select the exact scenario under the cursor:
@@ -180,7 +220,9 @@ usual filters and skip rules.
 You can also click the play control beside the `Feature:` header to run the
 whole file, or right-click it to debug. The control uses the `debugpy` launch
 configuration containing `${command:toolium-cucumber.featurePath}` and
-launches Behave once for the file.
+launches Behave once for the file. The gutter skips configurations that
+also use `${command:toolium-cucumber.scenarioJiraTag}`. Select those
+configurations in **Run and Debug** to run with a Jira filter.
 
 ## Choose a directory to run with F5
 
@@ -340,9 +382,11 @@ the definitions from the matching local exports.
 Type `:` or `.` in a bracketed LANG or CONF placeholder to complete its current
 segment. Use `::` to select an explicit LANG language. LANG and CONF navigation
 can open the deepest existing parent when a segment is dynamic or missing.
-Use **Find All References** on YAML language keys, eligible CONF keys, POEditor
-identifiers, and explicit TOOLIUM sections or options to find their usages in
-Python and features. These operations read current editor contents, including
+Use Cmd-click on macOS, Ctrl-click on Windows and Linux, or **Find All
+References** on YAML language keys, eligible CONF keys, POEditor identifiers,
+and explicit TOOLIUM sections or options to find their usages in Python and
+features. VS Code handles navigation when there are multiple matches.
+These operations read current editor contents, including
 unsaved resource changes, and work independently of the Python step index.
 
 Resource settings use the `tooliumCucumber.resources.` prefix and are scoped to
@@ -353,8 +397,12 @@ direct files, and `referencePaths` for reverse searches. Defaults use the
 `acceptance/resources`, `acceptance/settings`, `acceptance/common`, and
 `acceptance/features` conventions. An empty directory list disables its search.
 An empty path selects the workspace root. Private CONF filenames are excluded
-by default via `configurationExcludePatterns`. Use `poeditorSearchType`,
-`poeditorKeyField`, and `poeditorPrefixes` to configure POEditor matching.
+by default via `configurationExcludePatterns`. A custom list replaces those
+defaults. Configure `baseConfigurationFiles` to list shared CONF files
+before environment-specific definitions. The same exclusions apply to both.
+TOOLIUM searches for `toolium.cfg` and `local-toolium.cfg` directly in each
+configured directory. Use `poeditorSearchType`, `poeditorKeyField`, and
+`poeditorPrefixes` to configure POEditor matching.
 
 ## Write feature blocks
 
@@ -375,29 +423,49 @@ are recognized across supported dialects.
 
 Run **Format Document** in a `.feature` file to reindent Gherkin sections, tags,
 steps, and arguments and align table columns. The formatter uses the editor's
-tab size and indentation style. It preserves comments, descriptions, Toolium
-action blocks, doc string content, and table values. It skips files with
-syntax errors and discards any edits that would change the parsed feature.
+tab size and indentation style by default. It preserves comments, Toolium action
+bodies, doc string content, and table values. It skips files with syntax errors
+and checks that formatting preserves the parsed feature.
 
-To format features when saving, enable the standard VS Code setting for Gherkin:
+The formatter leaves one blank line between consecutive scenarios or outlines
+in the same feature or rule, before any leading tags or contiguous comments.
+It also leaves one blank line between an outline's last step, including any
+step argument, and its first Examples block.
+It trims extra blank lines at the end of the file and preserves the final newline
+if present. These rules also apply when general blank-line cleanup is disabled.
+
+To customize the layout and format on save, add this example to your VS Code
+settings:
 
 ```json
 {
+  "tooliumCucumber.formatter.paddingSymbol": "space",
+  "tooliumCucumber.formatter.tablePadding": 10,
+  "tooliumCucumber.formatter.consecutiveBlankLinesToOne": true,
+  "tooliumCucumber.formatter.paddings": [
+    { "keyword": "Feature", "padding": 0 },
+    { "keyword": "Scenario Outline", "padding": 2 },
+    { "keyword": "Scenario", "padding": 2 },
+    { "keyword": "Given", "padding": 4 },
+    { "keyword": "When", "padding": 5 },
+    { "keyword": "Then", "padding": 5 },
+    { "keyword": "And", "padding": 6 },
+    { "keyword": "Actions", "padding": 2 },
+    { "keyword": "Examples", "padding": 4 }
+  ],
   "[gherkin]": {
+    "editor.defaultFormatter": "manon42bcn.toolium-cucumber",
     "editor.formatOnSave": true
   }
 }
 ```
 
-## Development
-
-Run `npm ci` to install dependencies and `npm test` to build and run the tests.
-Run `npm run package` to create the VSIX in `dist/`. The VSIX includes the
-bundled extension, its third-party notices, runtime assets, and configuration
-examples listed in `.vscodeignore`.
-Press F5 in VS Code to launch an Extension Development Host and try the
-`test/fixtures/observatory.feature` example.
-
-Run `npm run test:vscode` to verify Python completion, feature diagnostics, quick
-fixes, and resource navigation in an isolated VS Code instance. The runner uses
-`code` on PATH by default. Set `VSCODE_EXECUTABLE` to the VS Code CLI path if needed.
+Padding counts are absolute from the start of the line. Set `paddingSymbol`
+to `editor` to follow the editor, or use `space` or `tab` explicitly. Omitted
+keywords use structural indentation, and tags align with their headings.
+English keyword names also apply to localized features. A matching localized
+keyword takes precedence. `Actions` covers the standard Toolium action
+headings. Use a full heading name to override a specific action block.
+`tablePadding` applies to Gherkin data tables and Examples tables. Set it to
+`null` to inherit indentation from the enclosing step or Examples block.
+Blank-line cleanup preserves lines inside doc strings and Toolium action bodies.

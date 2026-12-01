@@ -97,8 +97,13 @@ test('previews explicit language ahead of CFG overrides and shows literal values
   }
 });
 
-test('resource navigation does not register a definition provider', () => {
-  assert.deepEqual(fixture().definitions, []);
+test('resource definition navigation is registered only for reverse lookup in resource files', () => {
+  const { definitions } = fixture();
+  assert.equal(definitions.length, 1);
+  assert.deepEqual(definitions[0].selector, [
+    { language: 'yaml' }, { pattern: '**/*.{yaml,yml,json}' },
+    { pattern: '**/toolium.cfg' }, { pattern: '**/local-toolium.cfg' }
+  ]);
 });
 
 test('the editor menu is available only at a Toolium resource reference', () => {

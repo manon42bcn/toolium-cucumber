@@ -5,7 +5,7 @@ type FeatureChild = Feature['children'][number];
 type Rule = NonNullable<FeatureChild['rule']>;
 type Scenario = NonNullable<FeatureChild['scenario']>;
 type Background = NonNullable<FeatureChild['background']>;
-type Section = Feature | Rule | Scenario | NonNullable<FeatureChild['background']> | Scenario['examples'][number];
+type Section = Feature | Rule | Scenario | Background | Scenario['examples'][number];
 
 export interface StepQuery {
   kind: 'given' | 'when' | 'then' | 'step';
@@ -21,6 +21,11 @@ interface StepCompletionContext {
 
 const actionHeading = /^Actions (?:Before the Feature|After the Feature|Before Each Scenario|After Each Scenario)\s*:\s*$/i;
 const actionStep = /^(?:Setup|Check|Given|When|Then|And|But)\s+(.+)$/;
+
+/** Recognize a Toolium action block heading in feature description text. */
+export function isTooliumActionHeading(text: string): boolean {
+  return actionHeading.test(text.trim());
+}
 
 /** Identify the step body being edited, including an otherwise incomplete keyword line. */
 export function stepCompletionContext(source: string, line: number, column: number): StepCompletionContext | undefined {
@@ -88,7 +93,7 @@ export function actionSteps(feature: Feature, source: string, selectedLine?: num
       if (text.endsWith(quote)) {
         quote = '';
       }
-    } else if (actionHeading.test(text)) {
+    } else if (isTooliumActionHeading(text)) {
       inActions = true;
     } else if (inActions && text && !text.startsWith('#') && !text.startsWith('|')) {
       if (text.startsWith('"""') || text.startsWith("'''")) {
@@ -218,7 +223,6 @@ interface FeatureTag {
   line: number;
   column: number;
   originLine: number;
-  originLabel: string;
 }
 
 /** Collect the distinct concrete Jira stories explicitly referenced by the feature. */
@@ -262,14 +266,19 @@ function summaryEdit(anchor: Feature['tags'][number] | Feature, length: number, 
 }
 
 /** Drop repeated Jira IDs across feature-level summary tags, retaining their first spelling and position. */
-function uniqueJiraSummaries(feature: Feature, referenced?: ReadonlySet<string>) {
+export function uniqueJiraSummaries(feature: Feature, referenced?: ReadonlySet<string>) {
   const seen = new Set<string>();
   const duplicates = new Set<string>();
+  const jiraId = /^[A-Z][A-Z0-9_]*-\d+$/i;
   const summaries = feature.tags.filter((tag) => tag.name.startsWith('@US.')).map((tag) => {
-    const stories = tag.name.slice(4).split(':').filter((story) => {
+    const stories = tag.name.slice(4).split(':').flatMap((story) => {
+      // Only migrate comma-separated lists when every member is a concrete Jira ID.
+      const entries = story.split(',');
+      return entries.every((entry) => jiraId.test(entry)) ? entries : [story];
+    }).filter((story) => {
       const key = story.toUpperCase();
       if (!key || (referenced && !referenced.has(key))) return false;
-      if (seen.has(key) && /^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
+      if (seen.has(key) && jiraId.test(key)) {
         duplicates.add(key);
         return false;
       }
@@ -394,8 +403,7 @@ export function featureSections(feature: Feature, lines: readonly string[]): Fea
         name: tag.name,
         line: tag.location.line - 1,
         column: (tag.location.column ?? 1) - 1,
-        originLine: line,
-        originLabel: section.name ? `${section.keyword}: ${section.name}` : section.keyword
+        originLine: line
       })) : [];
       // Inherit only from ancestors so an Examples tag applies to its own block.
       const tags = 'tags' in section ? [...inherited, ...ownTags] : [];

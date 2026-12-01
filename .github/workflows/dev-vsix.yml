@@ -1,0 +1,30 @@
+name: Build dev VSIX
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/dev
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: sh scripts/test.sh
+      - run: npm run package
+      - name: Upload the development VSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: vsix-dev
+          path: dist/*.vsix
+          if-no-files-found: error
+          retention-days: 14
