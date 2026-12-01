@@ -350,9 +350,11 @@ the definitions from the matching local exports.
 Type `:` or `.` in a bracketed LANG or CONF placeholder to complete its current
 segment. Use `::` to select an explicit LANG language. LANG and CONF navigation
 can open the deepest existing parent when a segment is dynamic or missing.
-Use **Find All References** on YAML language keys, eligible CONF keys, POEditor
-identifiers, and explicit TOOLIUM sections or options to find their usages in
-Python and features. These operations read current editor contents, including
+Use Cmd-click on macOS, Ctrl-click on Windows and Linux, or **Find All
+References** on YAML language keys, eligible CONF keys, POEditor identifiers,
+and explicit TOOLIUM sections or options to find their usages in Python and
+features. VS Code handles navigation when there are multiple matches.
+These operations read current editor contents, including
 unsaved resource changes, and work independently of the Python step index.
 
 Resource settings use the `tooliumCucumber.resources.` prefix and are scoped to

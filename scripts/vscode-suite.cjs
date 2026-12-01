@@ -240,6 +240,8 @@ async function testResourceNavigation(workspace) {
   const usages = await vscode.commands.executeCommand('vscode.executeReferenceProvider', resource, new vscode.Position(1, 3));
   assert.deepEqual(usages.map(({ uri }) => uri.toString()), [source.toString()]);
   assert.equal(sourceDocument.getText(usages[0].range), '[LANG:observatory.status::en]');
+  const reverseTargets = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', resource, new vscode.Position(1, 3));
+  assert.deepEqual(reverseTargets, usages);
 }
 
 /** Verify the Jira summary quick fix updates only the feature-level tag. */
