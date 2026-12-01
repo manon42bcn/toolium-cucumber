@@ -158,16 +158,20 @@ before using automated stable releases.
    first `## Unreleased` section in `CHANGELOG.md`. The versioned form
    `## 1.1.0 (Unreleased)` is also accepted.
 2. For a minor release, prepare `1.1.0-dev.0` in a PR to `dev`. For a major
-   release, prepare `2.0.0-dev.0`. The next development versions after release
-   are `1.1.1-dev.0` and `2.0.1-dev.0`, respectively.
+   release, prepare `2.0.0-dev.0`. Set the same version in `VERSION`,
+   `package.json`, and both version fields in `package-lock.json` (the top-level
+   version and the root package version). The next development versions after
+   release are `1.1.1-dev.0` and `2.0.1-dev.0`, respectively.
 3. Merge a PR from the same repository's `dev` to `main` using **Create a
    merge commit**. The workflow builds and tests the stable commit on a
    read-only runner. A separate job uses the App to push the stable commit and
    its tag atomically, publish the release with its assets, and fast-forward
    `dev` to the next patch cycle.
 
-If a run fails, rerun the original workflow. The existing tag must point to
-the stable commit for that promotion. The workflow resumes a draft or verifies
+If a run fails because the promoted commit has mismatched version files,
+correct them on `dev` and merge a new promotion PR. A rerun still checks the
+original commit. For a transient failure, rerun the original workflow. The
+existing tag must point to the stable commit for that promotion. The workflow resumes a draft or verifies
 an already published release. If `dev` advanced independently, synchronize the
 stable commit and update the version and changelog via a reviewed PR. Keep
 promotion PRs sequential until the previous release has synchronized `dev`.
