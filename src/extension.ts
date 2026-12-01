@@ -11,7 +11,7 @@ import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraSc
 import { formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
 import { pickLaunchDirectory } from './launch-directory';
-import { chooseScenarioLaunch, startScenarioLaunch } from './scenario-launch';
+import { registerScenarioTesting } from './scenario-testing';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -19,7 +19,6 @@ const undefinedStepCode = 'undefined-step';
 const jiraStorySummaryCode = 'missing-jira-stories';
 const createStepCommand = 'toolium-cucumber.createStepDefinition';
 const integratedBrowserCommand = 'workbench.action.browser.open';
-const launchScenarioCommand = 'toolium-cucumber.launchScenario';
 
 /** Open a URL beside the active editor when the host exposes the integrated browser. */
 async function openIntegratedBrowser(url: string): Promise<boolean> {
@@ -262,25 +261,15 @@ export function activate(context: vscode.ExtensionContext): void {
     return scenarioLocation(editor.document, editor.selection.active.line);
   }
 
-  /** Run or debug the scenario represented by the clicked editor CodeLens. */
-  async function launchScenario(uri: vscode.Uri, line: number, version: number, noDebug: boolean): Promise<void> {
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    if (!folder || !vscode.workspace.isTrusted) return;
-    try {
-      const document = await vscode.workspace.openTextDocument(uri);
-      if (document.version !== version) {
-        throw new Error('The feature changed. Use the Run or Debug action on the current scenario.');
-      }
-      const target = scenarioLocation(document, line);
-      const launch = await chooseScenarioLaunch(folder);
-      if (!launch) return;
-      if (document.version !== version || document.isDirty || document.isClosed) {
-        throw new Error('The feature changed. Use the Run or Debug action on the current scenario.');
-      }
-      await startScenarioLaunch(folder, launch, target, noDebug);
-    } catch (error) {
-      void vscode.window.showErrorMessage(error instanceof Error ? error.message : 'Unable to launch the scenario.');
-    }
+  /** Reuse the feature analysis to identify the feature and scenario gutter controls. */
+  function testingHeaders(document: vscode.TextDocument) {
+    const { parsed, allSections } = analyze(document);
+    const feature = parsed.document?.feature;
+    if (!feature) return;
+    return {
+      feature: { name: feature.name, line: feature.location.line - 1 },
+      scenarios: allSections.filter((section) => isScenarioSection(section, feature.language))
+    };
   }
 
   /** Supply a literal Jira tag filter for the active feature, prompting if no ID is selected. */
@@ -1199,24 +1188,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerCompletionItemProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {
       provideCompletionItems: provideStepCompletions
     }, ' '),
-    vscode.languages.registerCodeLensProvider({ language, scheme: 'file' }, {
-      /** Offer one Run and Debug pair at each scenario or outline header in a trusted workspace. */
-      provideCodeLenses(document) {
-        if (!vscode.workspace.isTrusted || !vscode.workspace.getWorkspaceFolder(document.uri)) return [];
-        const { parsed, allSections } = analyze(document);
-        const feature = parsed.document?.feature;
-        if (!feature) return [];
-        return allSections.filter((section) => isScenarioSection(section, feature.language)).flatMap((section) => {
-          const range = document.lineAt(section.line).range;
-          return [
-            new vscode.CodeLens(range, { title: 'Run', command: launchScenarioCommand,
-              arguments: [document.uri, section.line, document.version, true] }),
-            new vscode.CodeLens(range, { title: 'Debug', command: launchScenarioCommand,
-              arguments: [document.uri, section.line, document.version, false] })
-          ];
-        });
-      }
-    }),
     vscode.languages.registerHoverProvider({ language, scheme: 'file' }, { provideHover: provideStepHover }),
     vscode.languages.registerCodeActionsProvider({ language, scheme: 'file' }, {
       provideCodeActions: provideQuickFixes
@@ -1228,13 +1199,13 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('toolium-cucumber.findByTag', findByTag),
     vscode.commands.registerCommand('toolium-cucumber.scenarioName', scenarioName),
     vscode.commands.registerCommand('toolium-cucumber.scenarioTarget', scenarioTarget),
-    vscode.commands.registerCommand(launchScenarioCommand, launchScenario),
     vscode.commands.registerCommand('toolium-cucumber.featurePath', featurePath),
     vscode.commands.registerCommand('toolium-cucumber.featureDirectory', featureDirectory),
     vscode.commands.registerCommand('toolium-cucumber.scenarioJiraTag', scenarioJiraTag),
     vscode.commands.registerCommand('toolium-cucumber.behaveFormatterPath', behaveFormatterPath),
     vscode.commands.registerCommand('toolium-cucumber.goToStepDefinition', goToStepDefinition)
   );
+  registerScenarioTesting(context, testingHeaders, scenarioLocation);
   refreshJiraIssueContext();
   validateOpenFeatures();
 }

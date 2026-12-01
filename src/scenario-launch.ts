@@ -1,21 +1,23 @@
 import * as vscode from 'vscode';
 
-const scenarioVariable = '${command:toolium-cucumber.scenarioTarget}';
+export type BehaveTargetKind = 'scenario' | 'feature';
 
-/** Find debugpy launches that explicitly designate one argument for the scenario location. */
-export function scenarioLaunchConfigurations(folder: vscode.WorkspaceFolder): vscode.DebugConfiguration[] {
-  const configuration = vscode.workspace.getConfiguration('launch', folder.uri);
-  const launches = configuration.get<vscode.DebugConfiguration[]>('configurations', []);
-  return launches.filter(({ type, request, module, args }) =>
-    type === 'debugpy' && request === 'launch' && module === 'behave' && Array.isArray(args)
-    && args.filter((arg) => arg === scenarioVariable).length === 1);
-}
+const variables = {
+  scenario: '${command:toolium-cucumber.scenarioTarget}',
+  feature: '${command:toolium-cucumber.featurePath}'
+};
 
 /** Select a compatible launch when the project defines several execution environments. */
-export async function chooseScenarioLaunch(folder: vscode.WorkspaceFolder): Promise<vscode.DebugConfiguration | undefined> {
-  const launches = scenarioLaunchConfigurations(folder);
+export async function chooseBehaveLaunch(folder: vscode.WorkspaceFolder, kind: BehaveTargetKind): Promise<vscode.DebugConfiguration | undefined> {
+  const configuration = vscode.workspace.getConfiguration('launch', folder.uri);
+  const variable = variables[kind];
+  const launches = configuration.get<vscode.DebugConfiguration[]>('configurations', []).filter(({ type, request, module, args }) =>
+    type === 'debugpy' && request === 'launch' && module === 'behave' && Array.isArray(args)
+    && args.filter((arg) => arg === variable).length === 1
+    // The feature path is also used by the Jira selector, which targets a subset.
+    && (kind === 'scenario' || !args.includes('${command:toolium-cucumber.scenarioJiraTag}')));
   if (!launches.length) {
-    throw new Error(`Add ${scenarioVariable} to the args of a Behave launch configuration in launch.json.`);
+    throw new Error(`Add ${variable} to the args of a Behave launch configuration in launch.json.`);
   }
   if (launches.length === 1) return launches[0];
   return (await vscode.window.showQuickPick(launches.map((launch) => ({ label: launch.name, launch })), {
@@ -23,9 +25,9 @@ export async function chooseScenarioLaunch(folder: vscode.WorkspaceFolder): Prom
   }))?.launch;
 }
 
-/** Launch the same project configuration as F5 using an explicit scenario location. */
-export async function startScenarioLaunch(folder: vscode.WorkspaceFolder, launch: vscode.DebugConfiguration,
-  target: string, noDebug: boolean): Promise<void> {
-  const args = launch.args.map((arg: unknown) => arg === scenarioVariable ? target : arg);
-  await vscode.debug.startDebugging(folder, { ...launch, args }, { noDebug });
+/** Launch the same project configuration as F5 using an explicit feature or scenario location. */
+export async function startBehaveLaunch(folder: vscode.WorkspaceFolder, launch: vscode.DebugConfiguration,
+  kind: BehaveTargetKind, target: string, noDebug: boolean, tracking?: Record<string, string>): Promise<boolean> {
+  const args = launch.args.map((arg: unknown) => arg === variables[kind] ? target : arg);
+  return vscode.debug.startDebugging(folder, { ...launch, args, ...tracking }, { noDebug });
 }

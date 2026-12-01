@@ -380,11 +380,7 @@ async function testScenarioLaunchSelection(workspace) {
     assert.equal(await vscode.commands.executeCommand('toolium-cucumber.featurePath'), editor.document.uri.fsPath);
   }
   const lenses = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', uri, 10);
-  assert.deepEqual(lenses.filter(({ command }) => command?.command === 'toolium-cucumber.launchScenario')
-    .map(({ range, command }) => [range.start.line, command.title, command.arguments[3]]), [
-    [4, 'Run', true], [4, 'Debug', false], [6, 'Run', true], [6, 'Debug', false],
-    [11, 'Run', true], [11, 'Debug', false]
-  ]);
+  assert.ok(!lenses.some(({ command }) => command?.command === 'toolium-cucumber.launchScenario'));
   const python = await write(workspace, 'launch/observatory.py', 'name = "Observatory"\n');
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(python));
   await assert.rejects(async () => vscode.commands.executeCommand('toolium-cucumber.featurePath'), /Open a feature file/);
