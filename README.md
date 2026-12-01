@@ -9,8 +9,9 @@ and the [Toolium package on PyPI](https://pypi.org/project/toolium/).
 ## Install the extension
 
 Download the `.vsix` from [GitHub Releases](https://github.com/manon42bcn/toolium-cucumber/releases).
-For a build under review, download and extract the `vsix` artifact from the
-corresponding GitHub Actions CI run.
+For a development build, open **Actions → Build dev VSIX → Run workflow**.
+The workflow builds the current `dev` branch. Download and extract the
+`vsix-dev` artifact from the completed run.
 
 In VS Code, run **Extensions: Install from VSIX...** from the Command Palette
 and select the downloaded file. If you installed a development build packaged

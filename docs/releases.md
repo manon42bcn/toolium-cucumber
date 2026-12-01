@@ -144,9 +144,14 @@ relative globs, each of which must match at least one file. Asset basenames
 must be unique.
 
 Toolium Cucumber uses the Node version in `.nvmrc` and the locked VSCE dependency.
-Run `npm ci` and `npm run package` to build a local VSIX in `dist/`. CI uploads
-the VSIX as the `vsix` artifact for 14 days. The stable release workflow attaches
-the VSIX built from the stable commit to the GitHub Release.
+Run `npm ci` and `npm run package` to build a local VSIX in `dist/`.
+To package the current `dev` branch on GitHub, open **Actions → Build dev VSIX**
+and select **Run workflow**, or run `gh workflow run dev-vsix.yml`. GitHub
+enables manual runs once the workflow file is present on the default branch.
+The workflow tests the checked-out `dev` commit and uploads the `vsix-dev`
+artifact for 14 days. CI runs the repository checks on pushes and pull requests.
+The stable release workflow attaches the VSIX built from the stable commit to
+the GitHub Release.
 
 Set the repository variable `RELEASE_AUTOMATION_ENABLED` to `true` and configure
 `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` for the release GitHub App
