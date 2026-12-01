@@ -11,5 +11,5 @@
 !snippets/gherkin.json
 !syntaxes/gherkin.language-configuration.json
 !syntaxes/gherkin.tmLanguage.json
-!docs/profile-settings.jsonc
+!docs/settings.example.json
 !docs/launch.example.json

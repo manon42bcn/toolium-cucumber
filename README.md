@@ -135,23 +135,31 @@ that import them.
 To show suggestions automatically in Python strings, set
 `editor.quickSuggestions.strings` to `"on"` in the `[python]` settings block.
 
+## Configuration examples
+
+- [settings.example.json](docs/settings.example.json) includes all current
+  Toolium Cucumber settings and the VS Code settings used for Gherkin editing,
+  formatting, Python string suggestions, and Testing gutter controls. Copy
+  it to `.vscode/settings.json` or merge the relevant keys into your existing
+  workspace or user settings. VS Code applies the extension's defaults
+  when these settings are absent.
+- [launch.example.json](docs/launch.example.json) includes launch configurations
+  for the scenario at the cursor, the active feature, a selected directory,
+  Jira filtering, legacy name matching, and terminal-only execution. Copy
+  it to `.vscode/launch.json` or merge the entries you need into the existing
+  `configurations` array. The examples share a report path. Use distinct
+  paths for simultaneous launches.
+
+Both files are included in the VSIX. Adjust the working directory,
+environment file, and output path to match your project. To try Jira
+navigation and reference searches, supply your Jira URL template and project
+keys as described above. On Windows, use `;` between paths in `PYTHONPATH`.
+
 ## Select a scenario for F5
 
 To run or debug from VS Code, install Microsoft's Python Debugger extension
 and use an interpreter with your project's Behave and Toolium dependencies.
 The Testing gutter controls require a trusted workspace.
-
-The VSIX includes a [launch template](docs/launch.example.json) with
-configurations for a scenario, a feature, a directory, and Jira filtering.
-Copy the entries you need into the `configurations` array in
-`.vscode/launch.json`. Adjust the working directory, environment file, and
-output path to match your project. On Windows, use `;` between paths in
-`PYTHONPATH`.
-
-The VSIX also includes [example settings](docs/profile-settings.jsonc).
-Copy the relevant entries into the profile settings or
-`.vscode/settings.json` in your project. VS Code applies the extension's
-defaults when those settings are absent.
 
 In your `debugpy` launch configuration for the `behave` module, use a single
 target argument to select the exact scenario under the cursor:
