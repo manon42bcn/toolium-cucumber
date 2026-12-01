@@ -26,7 +26,7 @@ async function testPythonCompletion(workspace) {
     'def observe(context, title):',
     '    """Run invented observation steps."""',
     '    context.execute_steps("""',
-    '        When I focus the lens',
+    '        When I open the common chart',
     '        And I op',
     '    """)',
     '    example = """',
@@ -67,6 +67,9 @@ async function testPythonCompletion(workspace) {
 
   const document = await vscode.workspace.openTextDocument(caller);
   const editor = await vscode.window.showTextDocument(document);
+  const definitions = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', caller, new vscode.Position(3, 18));
+  assert.equal(definitions.length, 2);
+  assert.ok(definitions.every((definition) => definition.uri.path.endsWith('/features/steps/charts.py')));
   const items = await suggestions(document, 4);
   assert.deepEqual(items.map(({ label }) => label).sort(), [
     String.raw`I open "{title}" at C:\charts`, 'I open the common chart', 'I open the second chart'
@@ -186,9 +189,16 @@ async function testResourceNavigation(workspace) {
     '    en: Welcome to the observatory'
   ].join('\n'));
   const source = await write(workspace, 'acceptance/features/observatory.feature', [
+    '@jira.ORBIT-12',
     'Feature: Observe the sky',
     '  Scenario: Read the display',
     '    Given the display says "[LANG:observatory.status::en]"'
+  ].join('\n'));
+  const steps = await write(workspace, 'acceptance/features/steps/observatory.py', [
+    'from behave import given',
+    '@given(\'the display says "{message}"\')',
+    'def read_display(context, message):',
+    '    """Read the test display."""'
   ].join('\n'));
   const editing = await write(workspace, 'acceptance/common/display.py', 'message = "[LANG:observatory.st"\n');
 
@@ -204,13 +214,32 @@ async function testResourceNavigation(workspace) {
   assert.ok(completion.items.some(({ label, kind }) => label === 'status' && kind === vscode.CompletionItemKind.Property));
 
   const sourceDocument = await vscode.workspace.openTextDocument(source);
-  const position = new vscode.Position(2, sourceDocument.lineAt(2).text.indexOf('LANG'));
+  const position = new vscode.Position(3, sourceDocument.lineAt(3).text.indexOf('LANG'));
   await vscode.window.showTextDocument(sourceDocument, { selection: new vscode.Range(position, position) });
   const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', source, position);
   assert.ok(hover.flatMap(({ contents }) => contents).some(({ value }) => value.includes('command:toolium-cucumber.openResource')));
   const hoverText = hover.flatMap(({ contents }) => contents).map(({ value }) => value).join('\n');
   assert.match(hoverText, /Welcome.*observatory/);
-  await vscode.commands.executeCommand('toolium-cucumber.openResource', source);
+  const onResource = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', source, position);
+  assert.equal(onResource.length, 0);
+  const onStep = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', source, new vscode.Position(3, 12));
+  assert.equal(onStep[0].uri.toString(), steps.toString());
+
+  const jiraConfig = vscode.workspace.getConfiguration('tooliumCucumber.jira', source);
+  const navigation = vscode.workspace.getConfiguration('tooliumCucumber.navigation', source);
+  await jiraConfig.update('issueUrlTemplate', 'https://jira.example.test/browse/(id)', vscode.ConfigurationTarget.Workspace);
+  const defaultLinks = await vscode.commands.executeCommand('vscode.executeLinkProvider', source);
+  assert.deepEqual(defaultLinks.map(({ range }) => sourceDocument.getText(range)).sort(),
+    ['ORBIT-12', '[LANG:observatory.status::en]'].sort());
+  await navigation.update('runScenarioOnClick', true, vscode.ConfigurationTarget.Workspace);
+  const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', source);
+  assert.deepEqual(links.map(({ range }) => sourceDocument.getText(range)).sort(),
+    ['ORBIT-12', 'Read the display', '[LANG:observatory.status::en]'].sort());
+  const resourceLink = links.find(({ range }) => range.contains(position));
+  const [request] = JSON.parse(resourceLink.target.query);
+  await vscode.commands.executeCommand(resourceLink.target.path, request);
+  await navigation.update('runScenarioOnClick', undefined, vscode.ConfigurationTarget.Workspace);
+  await jiraConfig.update('issueUrlTemplate', undefined, vscode.ConfigurationTarget.Workspace);
   assert.equal(vscode.window.activeTextEditor.document.uri.toString(), resource.toString());
   assert.equal(vscode.window.activeTextEditor.selection.start.line, 2);
 

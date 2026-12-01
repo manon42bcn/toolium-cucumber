@@ -7,11 +7,13 @@ import {
 } from './feature';
 import { PythonLiteral, StepCoverageIssue, StepDefinition, StepIndex, StepSuggestion, stepScaffold } from './step-index';
 import { registerResourceNavigation } from './resources/navigation';
+import { placeholderMatches, referenceAt } from './resources/resolver';
 import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { FeatureFormattingOptions, formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
 import { pickLaunchDirectory } from './launch-directory';
 import { registerScenarioTesting } from './scenario-testing';
+import { chooseBehaveLaunch, startBehaveLaunch } from './scenario-launch';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -19,6 +21,16 @@ const undefinedStepCode = 'undefined-step';
 const jiraStorySummaryCode = 'missing-jira-stories';
 const createStepCommand = 'toolium-cucumber.createStepDefinition';
 const integratedBrowserCommand = 'workbench.action.browser.open';
+const followLinkCommand = 'toolium-cucumber.followEditorLink';
+
+interface EditorLinkRequest {
+  uri: string;
+  version: number;
+  line: number;
+  character: number;
+  text: string;
+  kind: 'resource' | 'jira' | 'scenario';
+}
 
 /** Open a URL beside the active editor when the host exposes the integrated browser. */
 async function openIntegratedBrowser(url: string): Promise<boolean> {
@@ -589,7 +601,7 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   /** Open the Jira issue at the cursor or prompt for its full ID. */
-  async function openJiraIssue(): Promise<void> {
+  async function openJiraIssue(issue?: string): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     const config = vscode.workspace.getConfiguration('tooliumCucumber.jira', editor?.document.uri);
     const template = config.get<string>('issueUrlTemplate', '');
@@ -598,8 +610,8 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
 
-    let url = editor ? jiraUrlAtSelection(editor, template) : undefined;
-    if (!url) {
+    let url = typeof issue === 'string' ? jiraIssueUrl(template, issue) : editor ? jiraUrlAtSelection(editor, template) : undefined;
+    if (!url && typeof issue !== 'string') {
       const value = await vscode.window.showInputBox({
         prompt: 'Enter the full Jira issue ID',
         validateInput: (candidate) => jiraIssueUrl(template, candidate) ? undefined : 'Enter a complete Jira issue ID.'
@@ -624,6 +636,99 @@ export function activate(context: vscode.ExtensionContext): void {
       // Report a failed external launch through the same user-facing message.
     }
     await vscode.window.showErrorMessage('Unable to open the Jira issue in the browser.');
+  }
+
+  /** Link recognized resources, Jira IDs, and opt-in scenario headers to their existing actions. */
+  function editorLinks(document: vscode.TextDocument, token: vscode.CancellationToken): vscode.DocumentLink[] {
+    if (token.isCancellationRequested || !vscode.workspace.getWorkspaceFolder(document.uri)) return [];
+    const links: vscode.DocumentLink[] = [];
+
+    /** Bind the exact source range and version so stale links cannot act on an edited file. */
+    function add(kind: EditorLinkRequest['kind'], line: number, start: number, end: number, tooltip: string): void {
+      const range = new vscode.Range(line, start, line, end);
+      const request: EditorLinkRequest = {
+        kind, uri: document.uri.toString(), version: document.version,
+        line, character: start, text: document.getText(range)
+      };
+      const args = encodeURIComponent(JSON.stringify([request]).replace(/%/g, '\\u0025'));
+      const link = new vscode.DocumentLink(range, vscode.Uri.parse(`command:${followLinkCommand}?${args}`));
+      link.tooltip = tooltip;
+      links.push(link);
+    }
+
+    for (let line = 0; line < document.lineCount; line++) {
+      for (const reference of placeholderMatches(document.lineAt(line).text)) {
+        add('resource', line, reference.start, reference.end, 'Open Toolium resource');
+      }
+    }
+
+    if (document.languageId !== language) return links;
+    const { parsed, allSections } = analyze(document);
+    const feature = parsed.document?.feature;
+    if (!feature) return links;
+    const template = vscode.workspace.getConfiguration('tooliumCucumber.jira', document.uri).get('issueUrlTemplate', '');
+    const canOpenJira = !!jiraIssueUrl(template, 'TOOLIUM-1');
+    const canRun = vscode.workspace.isTrusted && document.uri.scheme === 'file'
+      && vscode.workspace.getConfiguration('tooliumCucumber.navigation', document.uri).get('runScenarioOnClick', false);
+    for (const section of allSections) {
+      if (canRun && isScenarioSection(section, feature.language)) {
+        const text = document.lineAt(section.line).text;
+        const colon = text.indexOf(':', section.column + section.keyword.length);
+        if (colon >= 0) {
+          const start = colon + 1 + (text.slice(colon + 1).match(/^\s*/)?.[0].length ?? 0);
+          const end = text.trimEnd().length;
+          let cursor = start;
+          // A resource inside a scenario title must keep its own navigation action.
+          for (const reference of placeholderMatches(text)) {
+            if (reference.end <= start || reference.start >= end) continue;
+            if (cursor < reference.start) add('scenario', section.line, cursor, reference.start, 'Run scenario');
+            cursor = reference.end;
+          }
+          if (cursor < end) add('scenario', section.line, cursor, end, 'Run scenario');
+        }
+      }
+      if (canOpenJira) {
+        for (const tag of section.tags) {
+          if (tag.originLine !== section.line || !/^@(?:jira|US)\./i.test(tag.name)) continue;
+          for (const issue of tag.name.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]*-\d+(?![\w-])/gi)) {
+            const start = tag.column + issue.index;
+            add('jira', tag.line, start, start + issue[0].length, 'Open Jira issue');
+          }
+        }
+      }
+    }
+    return links;
+  }
+
+  /** Dispatch a clicked link only while its original document and range are still current. */
+  async function followEditorLink(request?: EditorLinkRequest): Promise<void> {
+    const document = vscode.window.activeTextEditor?.document;
+    if (!request || !document || request.uri !== document.uri.toString() || request.version !== document.version
+      || !Number.isSafeInteger(request.line) || request.line < 0 || request.line >= document.lineCount
+      || !Number.isSafeInteger(request.character) || request.character < 0 || typeof request.text !== 'string'
+      || !request.text || document.lineAt(request.line).text.slice(request.character, request.character + request.text.length) !== request.text) return;
+    if (request.kind === 'resource') {
+      await vscode.commands.executeCommand('toolium-cucumber.openResource', request);
+    } else if (request.kind === 'jira') {
+      await openJiraIssue(request.text);
+    } else if (request.kind === 'scenario' && document.languageId === language && document.uri.scheme === 'file'
+      && vscode.workspace.isTrusted
+      && vscode.workspace.getConfiguration('tooliumCucumber.navigation', document.uri).get('runScenarioOnClick', false)) {
+      const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+      const { parsed, allSections } = analyze(document);
+      const feature = parsed.document?.feature;
+      if (!folder || !feature || !allSections.some((section) =>
+        section.line === request.line && isScenarioSection(section, feature.language))) return;
+      try {
+        const target = scenarioLocation(document, request.line);
+        const launch = await chooseBehaveLaunch(folder, 'scenario');
+        if (launch && !document.isClosed && !document.isDirty && document.version === request.version) {
+          await startBehaveLaunch(folder, launch, 'scenario', target, true);
+        }
+      } catch (error) {
+        void vscode.window.showErrorMessage(error instanceof Error ? error.message : 'Unable to launch the scenario.');
+      }
+    }
   }
 
   /** Search configured workspace folders for an exact bug ID and open the selected occurrence. */
@@ -1005,82 +1110,14 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
 
-    const { version } = document;
-    const source = document.getText();
-    const { line, character } = selection.active;
-    const workspacePath = workspace.uri.fsPath;
-    const { configuredInterpreter, importPaths } = stepSettings(document, workspacePath);
+    const version = document.version;
     try {
-      const sourcePath = document.uri.fsPath;
-      let location: { feature: string } | { suite: string } = { feature: sourcePath };
-      let interpreter = await stepInterpreter(configuredInterpreter, dirname(sourcePath), workspacePath);
-      let queries;
-      if (document.languageId === 'python') {
-        const snippet = await stepIndex.inspectPython(interpreter, {
-          workspace: workspacePath,
-          path: sourcePath,
-          source,
-          line,
-          column: Array.from(document.lineAt(line).text.slice(0, character)).length
-        });
-        queries = snippet && !snippet.completion?.formatted ? snippetStepQueries(snippet.text, snippet.line) : [];
-        if (!queries.length || !snippet) {
-          await vscode.window.showInformationMessage('Place the cursor on a step inside a literal execute_steps call.');
-          return;
-        }
-
-        let suite = snippet.suite;
-        if (!suite) {
-          const suites = await sharedStepSuites(interpreter, workspacePath, sourcePath, importPaths);
-          if (!suites.length) {
-            await vscode.window.showInformationMessage('No suite import was found for this Python module.');
-            return;
-          }
-          suite = suites.length === 1 ? suites[0] : (await vscode.window.showQuickPick(
-            suites.map((path) => ({ label: relative(workspacePath, path) || '.', path })),
-            { placeHolder: 'Select a suite for this shared execute_steps call' }
-          ))?.path ?? null;
-          if (!suite) {
-            return;
-          }
-        }
-        location = { suite };
-        interpreter = await stepInterpreter(configuredInterpreter, suite, workspacePath);
-      } else {
-        const feature = analyze(document).parsed.document?.feature;
-        queries = feature ? stepQueries(feature, line) : [];
-        if (!queries.length && feature) {
-          queries = actionStepQuery(feature, source, line);
-        }
-        if (!queries.length) {
-          await vscode.window.showInformationMessage('Place the cursor on a step in a valid feature.');
-          return;
-        }
-      }
-      if (document.isClosed || document.version !== version) {
-        return;
-      }
-      const { suiteFound, matches } = await stepIndex.resolve(interpreter, {
-        workspace: workspacePath,
-        ...location,
-        importPaths,
-        queries
-      });
-      if (document.isClosed || document.version !== version) {
-        return;
-      }
-      if (!matches.length) {
-        await vscode.window.showInformationMessage(suiteFound
-          ? 'No matching Python step definition was found.'
-          : 'No steps directory was found above this feature.');
-        return;
-      }
-
+      const matches = await resolveStepAt(document, selection.active, workspace.uri.fsPath, true);
+      if (!matches.length) return;
       const selected = matches.length === 1 ? matches[0] : (await vscode.window.showQuickPick(
-        matches.map((match) => {
-          return { label: match.symbol, description: stepOrigin(workspacePath, match), detail: match.pattern, match };
-        }),
-        { placeHolder: 'Select a matching Python step definition' }
+        matches.map((match) => ({
+          label: match.symbol, description: stepOrigin(workspace.uri.fsPath, match), detail: match.pattern, match
+        })), { placeHolder: 'Select a matching Python step definition' }
       ))?.match;
       if (selected && !document.isClosed && document.version === version) {
         const position = new vscode.Position(selected.line, 0);
@@ -1092,6 +1129,91 @@ export function activate(context: vscode.ExtensionContext): void {
       const message = error instanceof Error ? error.message : String(error);
       await vscode.window.showErrorMessage(`Unable to open the Python step definition. ${message}`);
     }
+  }
+
+  /** Resolve one step for interactive navigation or for a silent native definition lookup. */
+  async function resolveStepAt(document: vscode.TextDocument, position: vscode.Position, workspacePath: string,
+    interactive: boolean, token?: vscode.CancellationToken): Promise<StepDefinition[]> {
+    const { version } = document;
+    const source = document.getText();
+    const { line, character } = position;
+    const { configuredInterpreter, importPaths } = stepSettings(document, workspacePath);
+    const sourcePath = document.uri.fsPath;
+    let locations: ({ feature: string } | { suite: string })[] = [{ feature: sourcePath }];
+    let queries: StepQuery[];
+    if (document.languageId === 'python') {
+      if (!interactive && (!source.includes('execute_steps') || !/\b(?:Given|When|Then|And|But)\s/.test(document.lineAt(line).text))) return [];
+      const interpreter = await stepInterpreter(configuredInterpreter, dirname(sourcePath), workspacePath);
+      const snippet = await stepIndex.inspectPython(interpreter, {
+        workspace: workspacePath,
+        path: sourcePath,
+        source,
+        line,
+        column: Array.from(document.lineAt(line).text.slice(0, character)).length
+      });
+      queries = snippet && !snippet.completion?.formatted ? snippetStepQueries(snippet.text, snippet.line) : [];
+      if (!queries.length || !snippet) {
+        if (interactive) await vscode.window.showInformationMessage('Place the cursor on a step inside a literal execute_steps call.');
+        return [];
+      }
+      if (token?.isCancellationRequested || document.version !== version) return [];
+
+      let suites = snippet.suite ? [snippet.suite] : await sharedStepSuites(interpreter, workspacePath, sourcePath, importPaths);
+      if (!suites.length) {
+        if (interactive) await vscode.window.showInformationMessage('No suite import was found for this Python module.');
+        return [];
+      }
+      if (interactive && suites.length > 1) {
+        const selected = (await vscode.window.showQuickPick(
+          suites.map((path) => ({ label: relative(workspacePath, path) || '.', path })),
+          { placeHolder: 'Select a suite for this shared execute_steps call' }
+        ))?.path;
+        if (!selected) return [];
+        suites = [selected];
+      }
+      locations = suites.map((suite) => ({ suite }));
+    } else {
+      const feature = analyze(document).parsed.document?.feature;
+      queries = feature ? stepQueries(feature, line) : [];
+      if (!queries.length && feature) {
+        queries = actionStepQuery(feature, source, line);
+      }
+      if (!queries.length) {
+        if (interactive) await vscode.window.showInformationMessage('Place the cursor on a step in a valid feature.');
+        return [];
+      }
+    }
+    if (token?.isCancellationRequested || document.isClosed || document.version !== version) return [];
+    const outcomes = await Promise.all(locations.map(async (location) => {
+      const interpreter = await stepInterpreter(configuredInterpreter, 'suite' in location ? location.suite : dirname(sourcePath), workspacePath);
+      return stepIndex.resolve(interpreter, { workspace: workspacePath, ...location, importPaths, queries });
+    }));
+    if (token?.isCancellationRequested || document.isClosed || document.version !== version) return [];
+    const matches = new Map<string, StepDefinition>();
+    for (const outcome of outcomes) {
+      for (const match of outcome.matches) {
+        matches.set(JSON.stringify([match.path, match.line]), match);
+      }
+    }
+    if (interactive && !matches.size) {
+      await vscode.window.showInformationMessage(outcomes.some(({ suiteFound }) => suiteFound)
+        ? 'No matching Python step definition was found.'
+        : 'No steps directory was found above this feature.');
+    }
+    return [...matches.values()];
+  }
+
+  /** Provide native definition navigation without competing with resource links or Python code. */
+  async function provideStepDefinition(document: vscode.TextDocument, position: vscode.Position,
+    token: vscode.CancellationToken): Promise<vscode.Location[] | undefined> {
+    const workspace = assistanceWorkspace(document);
+    if (!workspace || token.isCancellationRequested) return;
+    const line = document.lineAt(position.line);
+    if (position.character < line.firstNonWhitespaceCharacterIndex || position.character >= line.text.length
+      || referenceAt(line.text, position.character)) return;
+    const matches = await resolveStepAt(document, position, workspace, false, token);
+    if (!matches.length) return;
+    return matches.map((match) => new vscode.Location(vscode.Uri.file(match.path), new vscode.Position(match.line, 0)));
   }
 
   const pythonFiles = vscode.workspace.createFileSystemWatcher('**/{steps,*.py}');
@@ -1197,6 +1319,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerCompletionItemProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {
       provideCompletionItems: provideStepCompletions
     }, ' '),
+    vscode.languages.registerDefinitionProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {
+      provideDefinition: provideStepDefinition
+    }),
+    vscode.languages.registerDocumentLinkProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {
+      provideDocumentLinks: editorLinks
+    }),
     vscode.languages.registerHoverProvider({ language, scheme: 'file' }, { provideHover: provideStepHover }),
     vscode.languages.registerCodeActionsProvider({ language, scheme: 'file' }, {
       provideCodeActions: provideQuickFixes
@@ -1212,7 +1340,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('toolium-cucumber.featureDirectory', featureDirectory),
     vscode.commands.registerCommand('toolium-cucumber.scenarioJiraTag', scenarioJiraTag),
     vscode.commands.registerCommand('toolium-cucumber.behaveFormatterPath', behaveFormatterPath),
-    vscode.commands.registerCommand('toolium-cucumber.goToStepDefinition', goToStepDefinition)
+    vscode.commands.registerCommand('toolium-cucumber.goToStepDefinition', goToStepDefinition),
+    vscode.commands.registerCommand(followLinkCommand, followEditorLink)
   );
   registerScenarioTesting(context, testingHeaders, scenarioLocation);
   refreshJiraIssueContext();

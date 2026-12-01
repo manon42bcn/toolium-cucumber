@@ -12,6 +12,9 @@
   // Set to false to leave the integrated terminal visible alongside Scenario Results.
   "tooliumCucumber.execution.hideTerminalOnStart": true,
 
+  // Set to true to run a scenario when following the link on its title.
+  "tooliumCucumber.navigation.runScenarioOnClick": false,
+
   // Jira. Replace the example host with your Jira host and keep (id) in the URL.
   // Example issueUrlTemplate: "https://jira.example.es/browse/(id)"
   "tooliumCucumber.jira.issueUrlTemplate": "",
