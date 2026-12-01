@@ -1,4 +1,5 @@
-import { parseFeature } from './feature';
+import { dialects } from '@cucumber/gherkin';
+import { isTooliumActionHeading, parseFeature } from './feature';
 
 type GherkinDocument = NonNullable<ReturnType<typeof parseFeature>['document']>;
 type Feature = NonNullable<GherkinDocument['feature']>;
@@ -13,6 +14,13 @@ type Section = Feature | Rule | Scenario | NonNullable<FeatureChild['background'
 interface FeatureLineEdit {
   line: number;
   text: string;
+  deleteLine?: true;
+}
+
+export interface FeatureFormattingOptions {
+  paddings?: readonly { keyword: string; padding: number }[];
+  tablePadding?: number | null;
+  consecutiveBlankLinesToOne?: boolean;
 }
 
 /** Remove only standard indentation, preserving the remainder of the source line. */
@@ -41,12 +49,20 @@ function rawCells(line: string): string[] | undefined {
 }
 
 /** Compare document content and hierarchy independently of parser IDs and source coordinates. */
-function semanticDocument(document: GherkinDocument): string {
-  return JSON.stringify(document, (key, value) => key === 'id' || key === 'location' ? undefined : value);
+function semanticDocument(document: GherkinDocument, collapse: boolean): string {
+  return JSON.stringify(document, function normalizeFormatting(key, value) {
+    if (key === 'id' || key === 'location') return;
+    if (key !== 'description' || typeof value !== 'string') return value;
+    if (this === document.feature) {
+      // Toolium recognizes action headings independently of their indentation.
+      value = value.split('\n').map((line: string) => isTooliumActionHeading(line) ? withoutIndent(line) : line).join('\n');
+    }
+    return collapse ? value.replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n') : value;
+  });
 }
 
-/** Reindent parsed features and align their tables using the editor's indentation unit. */
-export function formatFeature(source: string, indent: string): FeatureLineEdit[] {
+/** Reindent parsed features with optional absolute padding overrides and blank-line cleanup. */
+export function formatFeature(source: string, indent: string, options: FeatureFormattingOptions = {}): FeatureLineEdit[] {
   const { document } = parseFeature(source);
   if (!document?.feature) {
     return [];
@@ -55,14 +71,37 @@ export function formatFeature(source: string, indent: string): FeatureLineEdit[]
   const separated = source.split(/(\r\n|\r|\n)/);
   const lines = separated.filter((_, index) => index % 2 === 0);
   const edits = new Map<number, string>();
+  const protectedLines = new Set<number>();
+  const removed = new Set<number>();
+  const symbol = indent.startsWith('\t') ? '\t' : ' ';
+  const paddings = new Map<string, number>();
+  for (const entry of Array.isArray(options.paddings) ? options.paddings : []) {
+    if (typeof entry?.keyword === 'string' && entry.keyword.trim() && validPadding(entry.padding)) {
+      paddings.set(entry.keyword.trim().toLowerCase(), entry.padding);
+    }
+  }
+  const dialect = dialects[document.feature.language];
+  const stepKeywords = ['given', 'when', 'then', 'and', 'but'] as const;
+
+  /** Ignore malformed or impractically large settings values. */
+  function validPadding(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000;
+  }
+
+  /** Resolve literal dialect keywords first, then their canonical settings names. */
+  function padding(keyword: string, canonical: string, fallback: string): string {
+    const count = paddings.get(keyword.trim().toLowerCase()) ?? paddings.get(canonical);
+    return count === undefined ? fallback : symbol.repeat(count);
+  }
 
   /** Set the indentation of a structural line without changing its content. */
-  function reindent(line: number, depth: number): void {
-    edits.set(line, indent.repeat(depth) + withoutIndent(lines[line]));
+  function reindent(line: number, prefix: string): void {
+    edits.set(line, prefix + withoutIndent(lines[line]));
   }
 
   /** Align columns within one table, retaining their raw Gherkin escapes. */
-  function alignTable(rows: readonly TableRow[], depth: number): void {
+  function alignTable(rows: readonly TableRow[], fallback: string): void {
+    const prefix = validPadding(options.tablePadding) ? symbol.repeat(options.tablePadding) : fallback;
     const raw = rows.map((row) => rawCells(lines[row.location.line - 1]));
     if (!raw.length || raw.some((cells, index) => cells?.length !== rows[index].cells.length)) {
       return;
@@ -76,12 +115,12 @@ export function formatFeature(source: string, indent: string): FeatureLineEdit[]
     rows.forEach((row, index) => {
       const cells = raw[index] ?? [];
       const text = cells.map((cell, column) => cell + ' '.repeat(widths[column] - Array.from(cell).length));
-      edits.set(row.location.line - 1, indent.repeat(depth) + '| ' + text.join(' | ') + ' |');
+      edits.set(row.location.line - 1, prefix + '| ' + text.join(' | ') + ' |');
     });
   }
 
   /** Shift a doc string with its delimiters while preserving the indentation of its decoded content. */
-  function alignDocString(docString: NonNullable<Step['docString']>, depth: number): void {
+  function alignDocString(docString: NonNullable<Step['docString']>, prefix: string): void {
     const start = docString.location.line - 1;
     let finish = start + 1;
     while (finish < lines.length && !lines[finish].trimStart().startsWith(docString.delimiter)) {
@@ -91,59 +130,103 @@ export function formatFeature(source: string, indent: string): FeatureLineEdit[]
       return;
     }
     const originalIndent = lines[start].length - withoutIndent(lines[start]).length;
-    reindent(start, depth);
-    reindent(finish, depth);
+    reindent(start, prefix);
+    reindent(finish, prefix);
     for (let line = start + 1; line < finish; line++) {
+      protectedLines.add(line);
       if (lines[line].length) {
         const leading = lines[line].length - withoutIndent(lines[line]).length;
-        edits.set(line, indent.repeat(depth) + lines[line].slice(Math.min(originalIndent, leading)));
+        edits.set(line, prefix + lines[line].slice(Math.min(originalIndent, leading)));
       }
     }
   }
 
+  /** Format Toolium action headings while preserving their execution text and internal spacing. */
+  function alignActionHeadings(feature: Feature): void {
+    const child = feature.children[0];
+    const first = child?.background ?? child?.rule ?? child?.scenario;
+    let end = first ? (('tags' in first ? first.tags[0] : undefined) ?? first).location.line - 1 : lines.length;
+    while (end > feature.location.line && !lines[end - 1].trim()) end--;
+    let inActions = false;
+    let quote: string | undefined;
+    for (let line = feature.location.line; line < end; line++) {
+      const text = lines[line].trim();
+      if (quote) {
+        if (text.endsWith(quote)) quote = undefined;
+      } else if (isTooliumActionHeading(text)) {
+        inActions = true;
+        reindent(line, padding(text.replace(/\s*:\s*$/, ''), 'actions', lines[line].match(/^[ \t]*/)?.[0] ?? ''));
+      } else if (inActions) {
+        quote = /^(?:"""|''')/.exec(text)?.[0];
+      }
+      if (inActions) protectedLines.add(line);
+    }
+  }
+
   /** Visit a Gherkin section and assign depths to its headings, tags, steps, and arguments. */
-  function visit(section: Section, depth: number): void {
-    reindent(section.location.line - 1, depth);
+  function visit(section: Section, fallback: string): void {
+    const keyword = 'language' in section ? 'feature' : 'children' in section ? 'rule'
+      : 'examples' in section ? (dialect.scenarioOutline.includes(section.keyword) ? 'scenario outline' : 'scenario')
+      : 'steps' in section ? 'background' : 'examples';
+    const prefix = padding(section.keyword, keyword, fallback);
+    reindent(section.location.line - 1, prefix);
     if ('tags' in section) {
-      section.tags.forEach((tag) => reindent(tag.location.line - 1, depth));
+      section.tags.forEach((tag) => reindent(tag.location.line - 1, prefix));
     }
     if ('children' in section) {
       for (const child of section.children) {
         const nested = child.scenario ?? child.background ?? ('rule' in child ? child.rule : undefined);
         if (nested) {
-          visit(nested, depth + 1);
+          visit(nested, prefix + indent);
         }
       }
     } else if ('steps' in section) {
       for (const step of section.steps) {
-        reindent(step.location.line - 1, depth + 1);
+        const canonical = step.keyword.trim() === '*' ? undefined
+          : stepKeywords.find((keyword) => dialect[keyword].includes(step.keyword));
+        const stepPrefix = padding(step.keyword, canonical ?? '', prefix + indent);
+        reindent(step.location.line - 1, stepPrefix);
         if (step.dataTable) {
-          alignTable(step.dataTable.rows, depth + 2);
+          alignTable(step.dataTable.rows, stepPrefix + indent);
         }
         if (step.docString) {
-          alignDocString(step.docString, depth + 2);
+          alignDocString(step.docString, stepPrefix + indent);
         }
       }
       if ('examples' in section) {
-        section.examples.forEach((examples) => visit(examples, depth + 1));
+        section.examples.forEach((examples) => visit(examples, prefix + indent));
       }
     } else if (section.tableHeader) {
-      alignTable([section.tableHeader, ...section.tableBody], depth + 1);
+      alignTable([section.tableHeader, ...section.tableBody], prefix + indent);
     }
   }
 
-  visit(document.feature, 0);
-  const changes = [...edits].filter(([line, text]) => lines[line] !== text).sort(([a], [b]) => a - b);
+  visit(document.feature, '');
+  alignActionHeadings(document.feature);
+  if (options.consecutiveBlankLinesToOne) {
+    let previousBlank = false;
+    // The final split entry may represent the existing final newline rather than a physical line.
+    for (let line = 0; line + 1 < lines.length; line++) {
+      const blank = !protectedLines.has(line) && /^[ \t]*$/.test(lines[line]);
+      if (blank && previousBlank) removed.add(line);
+      previousBlank = blank;
+    }
+  }
+  const changes: FeatureLineEdit[] = [...edits].filter(([line, text]) => lines[line] !== text && !removed.has(line))
+    .map(([line, text]) => ({ line, text }));
+  for (const line of removed) changes.push({ line, text: '', deleteLine: true });
   if (!changes.length) {
     return [];
   }
-  for (const [line, text] of changes) {
+  for (const { line, text, deleteLine } of changes) {
     separated[line * 2] = text;
+    if (deleteLine) separated[line * 2 + 1] = '';
   }
   // Reparse before requesting edits so unfamiliar syntax cannot silently change the feature's meaning.
   const formatted = parseFeature(separated.join('')).document;
-  if (!formatted || semanticDocument(document) !== semanticDocument(formatted)) {
+  const collapse = options.consecutiveBlankLinesToOne === true;
+  if (!formatted || semanticDocument(document, collapse) !== semanticDocument(formatted, collapse)) {
     return [];
   }
-  return changes.map(([line, text]) => ({ line, text }));
+  return changes.sort((a, b) => a.line - b.line);
 }

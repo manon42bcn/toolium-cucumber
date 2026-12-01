@@ -289,10 +289,19 @@ async function testFeatureFormatting(workspace) {
 
   const config = vscode.workspace.getConfiguration('editor', { uri, languageId: 'gherkin' });
   await config.update('formatOnSave', true, vscode.ConfigurationTarget.Workspace, true);
+  const formatting = vscode.workspace.getConfiguration('tooliumCucumber.formatter', uri);
+  await formatting.update('paddingSymbol', 'space', vscode.ConfigurationTarget.Workspace);
+  await formatting.update('paddings', [{ keyword: 'Given', padding: 5 }], vscode.ConfigurationTarget.Workspace);
+  await formatting.update('tablePadding', 10, vscode.ConfigurationTarget.Workspace);
   assert.ok(await editor.edit((edit) => edit.delete(new vscode.Range(1, 0, 1, 1))));
   assert.ok(await document.save());
   const saved = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
   assert.match(saved, /^  Scenario: Record a figure$/m);
+  assert.match(saved, /^     Given a drawing$/m);
+  assert.match(saved, /^          \| name \|$/m);
+  await formatting.update('paddingSymbol', undefined, vscode.ConfigurationTarget.Workspace);
+  await formatting.update('paddings', undefined, vscode.ConfigurationTarget.Workspace);
+  await formatting.update('tablePadding', undefined, vscode.ConfigurationTarget.Workspace);
 }
 
 /** Exercise the contributed snippet and native Enter rules in a Gherkin editor. */

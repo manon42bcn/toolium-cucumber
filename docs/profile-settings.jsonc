@@ -51,6 +51,12 @@
     "acceptance/features"
   ],
 
+  // Feature formatting follows editor indentation by default. See the README for keyword padding examples.
+  "tooliumCucumber.formatter.paddingSymbol": "editor",
+  "tooliumCucumber.formatter.paddings": [],
+  "tooliumCucumber.formatter.tablePadding": null,
+  "tooliumCucumber.formatter.consecutiveBlankLinesToOne": false,
+
   // VS Code editing preferences for .feature files. Set formatOnSave to true to enable it.
   "[gherkin]": {
     "editor.tabSize": 2,

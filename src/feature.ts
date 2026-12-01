@@ -22,6 +22,11 @@ interface StepCompletionContext {
 const actionHeading = /^Actions (?:Before the Feature|After the Feature|Before Each Scenario|After Each Scenario)\s*:\s*$/i;
 const actionStep = /^(?:Setup|Check|Given|When|Then|And|But)\s+(.+)$/;
 
+/** Recognize a Toolium action block heading in feature description text. */
+export function isTooliumActionHeading(text: string): boolean {
+  return actionHeading.test(text.trim());
+}
+
 /** Identify the step body being edited, including an otherwise incomplete keyword line. */
 export function stepCompletionContext(source: string, line: number, column: number): StepCompletionContext | undefined {
   const lines = source.split(/\r\n|\r|\n/);
@@ -88,7 +93,7 @@ export function actionSteps(feature: Feature, source: string, selectedLine?: num
       if (text.endsWith(quote)) {
         quote = '';
       }
-    } else if (actionHeading.test(text)) {
+    } else if (isTooliumActionHeading(text)) {
       inActions = true;
     } else if (inActions && text && !text.startsWith('#') && !text.startsWith('|')) {
       if (text.startsWith('"""') || text.startsWith("'''")) {
