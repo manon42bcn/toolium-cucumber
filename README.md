@@ -9,9 +9,8 @@ and the [Toolium package on PyPI](https://pypi.org/project/toolium/).
 ## Install the extension
 
 Download the `.vsix` from [GitHub Releases](https://github.com/manon42bcn/toolium-cucumber/releases).
-For a development build, open **Actions → Build dev VSIX → Run workflow**.
-The workflow builds the current `dev` branch. Download and extract the
-`vsix-dev` artifact from the completed run.
+Development builds are available through the
+[VSIX build instructions](https://github.com/manon42bcn/toolium-cucumber/blob/main/CONTRIBUTING.md#local-development-and-vsix-builds).
 
 In VS Code, run **Extensions: Install from VSIX...** from the Command Palette
 and select the downloaded file. If you installed a development build packaged
@@ -470,16 +469,3 @@ headings. Use a full heading name to override a specific action block.
 `tablePadding` applies to Gherkin data tables and Examples tables. Set it to
 `null` to inherit indentation from the enclosing step or Examples block.
 Blank-line cleanup preserves lines inside doc strings and Toolium action bodies.
-
-## Development
-
-Run `npm ci` to install dependencies and `npm test` to build and run the tests.
-Run `npm run package` to create the VSIX in `dist/`. The VSIX includes the
-bundled extension, its third-party notices, runtime assets, and configuration
-examples listed in `.vscodeignore`.
-Press F5 in VS Code to launch an Extension Development Host and try the
-`test/fixtures/observatory.feature` example.
-
-Run `npm run test:vscode` to verify Python completion, feature diagnostics, quick
-fixes, and resource navigation in an isolated VS Code instance. The runner uses
-`code` on PATH by default. Set `VSCODE_EXECUTABLE` to the VS Code CLI path if needed.
