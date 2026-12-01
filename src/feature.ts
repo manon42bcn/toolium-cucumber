@@ -223,7 +223,6 @@ interface FeatureTag {
   line: number;
   column: number;
   originLine: number;
-  originLabel: string;
 }
 
 /** Collect the distinct concrete Jira stories explicitly referenced by the feature. */
@@ -399,8 +398,7 @@ export function featureSections(feature: Feature, lines: readonly string[]): Fea
         name: tag.name,
         line: tag.location.line - 1,
         column: (tag.location.column ?? 1) - 1,
-        originLine: line,
-        originLabel: section.name ? `${section.keyword}: ${section.name}` : section.keyword
+        originLine: line
       })) : [];
       // Inherit only from ancestors so an Examples tag applies to its own block.
       const tags = 'tags' in section ? [...inherited, ...ownTags] : [];

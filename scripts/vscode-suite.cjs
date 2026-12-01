@@ -226,19 +226,13 @@ async function testResourceNavigation(workspace) {
   assert.equal(onStep[0].uri.toString(), steps.toString());
 
   const jiraConfig = vscode.workspace.getConfiguration('tooliumCucumber.jira', source);
-  const navigation = vscode.workspace.getConfiguration('tooliumCucumber.navigation', source);
   await jiraConfig.update('issueUrlTemplate', 'https://jira.example.test/browse/(id)', vscode.ConfigurationTarget.Workspace);
-  const defaultLinks = await vscode.commands.executeCommand('vscode.executeLinkProvider', source);
-  assert.deepEqual(defaultLinks.map(({ range }) => sourceDocument.getText(range)).sort(),
-    ['ORBIT-12', '[LANG:observatory.status::en]'].sort());
-  await navigation.update('runScenarioOnClick', true, vscode.ConfigurationTarget.Workspace);
   const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', source);
   assert.deepEqual(links.map(({ range }) => sourceDocument.getText(range)).sort(),
-    ['ORBIT-12', 'Read the display', '[LANG:observatory.status::en]'].sort());
+    ['ORBIT-12', '[LANG:observatory.status::en]'].sort());
   const resourceLink = links.find(({ range }) => range.contains(position));
   const [request] = JSON.parse(resourceLink.target.query);
   await vscode.commands.executeCommand(resourceLink.target.path, request);
-  await navigation.update('runScenarioOnClick', undefined, vscode.ConfigurationTarget.Workspace);
   await jiraConfig.update('issueUrlTemplate', undefined, vscode.ConfigurationTarget.Workspace);
   assert.equal(vscode.window.activeTextEditor.document.uri.toString(), resource.toString());
   assert.equal(vscode.window.activeTextEditor.selection.start.line, 2);

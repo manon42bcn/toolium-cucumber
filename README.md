@@ -18,8 +18,7 @@ The extension highlights Gherkin syntax and supports line comments, section fold
 and navigation in the Outline view. Syntax validation uses the dialect specified
 by `# language` and defaults to English.
 
-Hover over a section heading to see its effective tags and where they were
-declared. Run **Toolium Cucumber: Find by Tag in This Feature** to jump to a
+Run **Toolium Cucumber: Find by Tag in This Feature** to jump to a
 section with a matching declared or inherited tag. The extension marks tags with
 placeholders, such as `@record:<figure>`, as errors on regular scenarios.
 
@@ -104,10 +103,7 @@ Clicking a Toolium placeholder with the same modifier opens the resource instead
 including when the placeholder occurs inside a step. Jira IDs in `@jira.` and
 `@US.` tags open the configured Jira URL.
 
-To run a single scenario or outline with the same gesture, enable
-`tooliumCucumber.navigation.runScenarioOnClick` and click its title in a saved
-feature. This uses the project's Behave scenario launch without debugging.
-Use the Testing gutter control or F5 to run a whole feature.
+Use the Testing gutter control or F5 to run a scenario, outline, or feature.
 VS Code's multi-cursor setting determines the navigation modifier.
 
 ## Complete and inspect steps
