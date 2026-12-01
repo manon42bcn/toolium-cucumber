@@ -1251,6 +1251,7 @@ export function activate(context: vscode.ExtensionContext): void {
             return vscode.TextEdit.replace(document.lineAt(line).range, newline + text);
           }
           const original = document.lineAt(line).text;
+          // A wrapped @US tag can contain newlines. Keep the edit anchored to the original line.
           let start = 0;
           let end = original.length;
           let newEnd = text.length;

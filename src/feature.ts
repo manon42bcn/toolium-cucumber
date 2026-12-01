@@ -5,7 +5,7 @@ type FeatureChild = Feature['children'][number];
 type Rule = NonNullable<FeatureChild['rule']>;
 type Scenario = NonNullable<FeatureChild['scenario']>;
 type Background = NonNullable<FeatureChild['background']>;
-type Section = Feature | Rule | Scenario | NonNullable<FeatureChild['background']> | Scenario['examples'][number];
+type Section = Feature | Rule | Scenario | Background | Scenario['examples'][number];
 
 export interface StepQuery {
   kind: 'given' | 'when' | 'then' | 'step';

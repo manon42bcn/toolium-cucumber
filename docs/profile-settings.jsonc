@@ -60,12 +60,14 @@
 
   // VS Code editing preferences for .feature files. Set formatOnSave to true to enable it.
   "[gherkin]": {
+    "editor.defaultFormatter": "manon42bcn.toolium-cucumber",
     "editor.tabSize": 2,
     "editor.insertSpaces": true,
     "editor.detectIndentation": false,
     "editor.autoIndent": "full",
     "editor.formatOnSave": false
   },
+  "testing.gutterEnabled": true,
 
   // Set "strings" to "on" to show automatic suggestions in Python strings for execute_steps.
   // With this off, Trigger Suggest can still invoke completion inside supported literals.

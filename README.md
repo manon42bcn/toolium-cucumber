@@ -1,6 +1,7 @@
 # Toolium Cucumber
 
-A VS Code extension for editing `.feature` files in Toolium projects.
+A VS Code extension for editing and running `.feature` files in projects
+using Toolium or Toolium Telefónica.
 
 ## Install the extension
 
@@ -11,6 +12,11 @@ corresponding GitHub Actions CI run.
 In VS Code, run **Extensions: Install from VSIX...** from the Command Palette
 and select the downloaded file. If you installed a development build packaged
 without a publisher, uninstall that copy before installing this one.
+
+The extension requires VS Code 1.95 or later and registers `.feature` files
+as Gherkin. If another extension assigns a different language, select
+**Gherkin** in the status bar or set `"files.associations": { "*.feature": "gherkin" }`
+in your settings.
 
 ## Edit Gherkin features
 
@@ -60,6 +66,8 @@ ID selected. You can also run it from the Command Palette and enter the ID at
 the prompt. The URL template is empty by default.
 Opening an issue only requires its full ID and the URL template. Prefixes
 filter feature reference searches.
+Use `issuePrefixes` when migrating from the deprecated `bugPrefixes` key.
+An explicit empty `issuePrefixes` list disables reference searches.
 
 The command uses the system browser by default. Set
 `tooliumCucumber.jira.openInIntegratedBrowser` to `true` in your VS Code user
@@ -124,8 +132,14 @@ In Python, completion also works on lines inside a multiline literal passed to
 Suggest** if suggestions do not open while typing
 inside the string. Shared Python modules receive suggestions from the suites
 that import them.
+To show suggestions automatically in Python strings, set
+`editor.quickSuggestions.strings` to `"on"` in the `[python]` settings block.
 
 ## Select a scenario for F5
+
+To run or debug from VS Code, install Microsoft's Python Debugger extension
+and use an interpreter with your project's Behave and Toolium dependencies.
+The Testing gutter controls require a trusted workspace.
 
 The VSIX includes a [launch template](docs/launch.example.json) with
 configurations for a scenario, a feature, a directory, and Jira filtering.
@@ -195,7 +209,9 @@ usual filters and skip rules.
 You can also click the play control beside the `Feature:` header to run the
 whole file, or right-click it to debug. The control uses the `debugpy` launch
 configuration containing `${command:toolium-cucumber.featurePath}` and
-launches Behave once for the file.
+launches Behave once for the file. The gutter skips configurations that
+also use `${command:toolium-cucumber.scenarioJiraTag}`. Select those
+configurations in **Run and Debug** to run with a Jira filter.
 
 ## Choose a directory to run with F5
 
@@ -370,8 +386,12 @@ direct files, and `referencePaths` for reverse searches. Defaults use the
 `acceptance/resources`, `acceptance/settings`, `acceptance/common`, and
 `acceptance/features` conventions. An empty directory list disables its search.
 An empty path selects the workspace root. Private CONF filenames are excluded
-by default via `configurationExcludePatterns`. Use `poeditorSearchType`,
-`poeditorKeyField`, and `poeditorPrefixes` to configure POEditor matching.
+by default via `configurationExcludePatterns`. A custom list replaces those
+defaults. Configure `baseConfigurationFiles` to list shared CONF files
+before environment-specific definitions. The same exclusions apply to both.
+TOOLIUM searches for `toolium.cfg` and `local-toolium.cfg` directly in each
+configured directory. Use `poeditorSearchType`, `poeditorKeyField`, and
+`poeditorPrefixes` to configure POEditor matching.
 
 ## Write feature blocks
 
