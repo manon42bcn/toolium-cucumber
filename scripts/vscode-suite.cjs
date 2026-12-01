@@ -226,19 +226,13 @@ async function testResourceNavigation(workspace) {
   assert.equal(onStep[0].uri.toString(), steps.toString());
 
   const jiraConfig = vscode.workspace.getConfiguration('tooliumCucumber.jira', source);
-  const navigation = vscode.workspace.getConfiguration('tooliumCucumber.navigation', source);
   await jiraConfig.update('issueUrlTemplate', 'https://jira.example.test/browse/(id)', vscode.ConfigurationTarget.Workspace);
-  const defaultLinks = await vscode.commands.executeCommand('vscode.executeLinkProvider', source);
-  assert.deepEqual(defaultLinks.map(({ range }) => sourceDocument.getText(range)).sort(),
-    ['ORBIT-12', '[LANG:observatory.status::en]'].sort());
-  await navigation.update('runScenarioOnClick', true, vscode.ConfigurationTarget.Workspace);
   const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', source);
   assert.deepEqual(links.map(({ range }) => sourceDocument.getText(range)).sort(),
-    ['ORBIT-12', 'Read the display', '[LANG:observatory.status::en]'].sort());
+    ['ORBIT-12', '[LANG:observatory.status::en]'].sort());
   const resourceLink = links.find(({ range }) => range.contains(position));
   const [request] = JSON.parse(resourceLink.target.query);
   await vscode.commands.executeCommand(resourceLink.target.path, request);
-  await navigation.update('runScenarioOnClick', undefined, vscode.ConfigurationTarget.Workspace);
   await jiraConfig.update('issueUrlTemplate', undefined, vscode.ConfigurationTarget.Workspace);
   assert.equal(vscode.window.activeTextEditor.document.uri.toString(), resource.toString());
   assert.equal(vscode.window.activeTextEditor.selection.start.line, 2);
@@ -246,6 +240,8 @@ async function testResourceNavigation(workspace) {
   const usages = await vscode.commands.executeCommand('vscode.executeReferenceProvider', resource, new vscode.Position(1, 3));
   assert.deepEqual(usages.map(({ uri }) => uri.toString()), [source.toString()]);
   assert.equal(sourceDocument.getText(usages[0].range), '[LANG:observatory.status::en]');
+  const reverseTargets = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', resource, new vscode.Position(1, 3));
+  assert.deepEqual(reverseTargets, usages);
 }
 
 /** Verify the Jira summary quick fix updates only the feature-level tag. */
@@ -307,7 +303,11 @@ async function testFeatureFormatting(workspace) {
     ' Scenario: Record a figure',
     '   Given a drawing',
     ' |name|',
-    ' |moon|'
+    ' |moon|',
+    ' Scenario: Close the notebook',
+    '   Given a notebook',
+    '',
+    '  '
   ].join('\n'));
   const document = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(document);
@@ -315,6 +315,9 @@ async function testFeatureFormatting(workspace) {
   await vscode.commands.executeCommand('editor.action.formatDocument');
   assert.equal(document.lineAt(1).text, '  Scenario: Record a figure');
   assert.equal(document.lineAt(3).text, '      | name |');
+  assert.equal(document.lineAt(5).text, '');
+  assert.equal(document.lineAt(6).text, '  Scenario: Close the notebook');
+  assert.match(document.getText(), /Given a notebook\n$/);
 
   const config = vscode.workspace.getConfiguration('editor', { uri, languageId: 'gherkin' });
   await config.update('formatOnSave', true, vscode.ConfigurationTarget.Workspace, true);

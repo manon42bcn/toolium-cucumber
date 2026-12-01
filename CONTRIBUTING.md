@@ -1,34 +1,62 @@
-# Releases through tags
+# Contributing to Toolium Cucumber
 
-The default manual release process works with any project
-language. A tag identifies an exact commit; a GitHub Release adds release notes
-and optional downloadable assets. Neither operation deploys an application or
-publishes a package unless the project adds its own automation.
+## Branching model
+
+- `dev` is the integration branch. Start feature and fix branches from
+  `dev`, then open a pull request back to `dev`.
+- `main` is the stable branch. Promote `dev` to `main` through a pull
+  request using a merge commit. Keep both branches after the promotion.
+- For an urgent stable fix that cannot include pending development changes,
+  follow the [hotfix procedure](#corrections-and-the-next-cycle).
 
 ```text
-feature/* → PR → dev → promotion PR → main → successful CI → v1.2.0 → GitHub Release
+feature/* or fix/* → PR → dev → promotion PR → main → stable release
 ```
 
-The designated maintainer coordinates stable releases. The configuration script
-protects branches only in its default configuration: it does not restrict tag creation, updates or deletion,
-and it does not enforce this release sequence. Add a separate tag ruleset for
-`v*` if you need to enforce who creates tags and prevent changes to published tags.
+Include the change, validation results, and any limitations in the PR
+description. CI checks pushes and pull requests targeting `dev` and `main`.
+Follow the PR template for review and code-owner requirements.
 
-For automated releases, see [the workflow instructions](#automated-releases).
+## Local development and VSIX builds
+
+Use the Node version in `.nvmrc`. Run `npm ci` to install dependencies and
+`npm test` to build and run the tests. Press F5 in VS Code to launch an
+Extension Development Host with the
+[sample feature](test/fixtures/observatory.feature).
+
+Run `npm run test:vscode` to verify Python completion, feature diagnostics,
+quick fixes, and resource navigation in an isolated VS Code instance. The
+runner uses `code` on PATH. Set `VSCODE_EXECUTABLE` to use a specific CLI path.
+
+Run `npm run package` to build a local VSIX in `dist/`. For a GitHub build,
+open **Actions → Build dev VSIX → Run workflow** or run
+`gh workflow run dev-vsix.yml`. GitHub enables manual runs after the workflow
+file reaches the default branch. The workflow tests the checked-out `dev`
+commit and keeps the `vsix-dev` artifact for 14 days.
+
+## Release workflow
+
+Use the [automated workflow](#automated-releases) for regular stable releases
+when it is enabled. The [manual procedure](#manual-releases) covers releases
+managed directly by the maintainer, including release candidates and hotfixes.
+A tag identifies the exact commit. The GitHub Release adds release notes
+and the VSIX built from that commit.
 
 ## Release permissions
 
 Reserve write access to the upstream repository for the owner. GitHub users with
 write access can create, edit and delete releases. Contributors work from forks
 and submit PRs to `dev`. Review direct access, team access and installed apps
-with write permissions in GitHub. The branch configuration script manages
-rulesets, while repository access is configured separately.
+with write permissions in GitHub. Use a separate tag ruleset for `v*` to
+restrict who can create or modify release tags.
 
 You can also enable
 [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 to protect the published tag and attached files while the release exists.
 
-## Choose and prepare a version
+## Manual releases
+
+### Choose and prepare a version
 
 Use tags named `vMAJOR.MINOR.PATCH`, for example `v1.2.0`. Following
 [Semantic Versioning](https://semver.org/), increment MAJOR for incompatible API
@@ -37,8 +65,8 @@ what compatibility means for your project; versions before 1.0 indicate initial
 development. The `v` prefix belongs to the tag, not the version number itself.
 
 1. Start a preparation branch from `dev`, for example `release/1.2.0`.
-2. Update the project's version files, relevant lockfiles, and changelog if used.
-   Use the versioning commands appropriate for your project.
+2. Update `VERSION`, `package.json`, both version fields in
+   `package-lock.json`, and `CHANGELOG.md` together.
 3. Open a PR to `dev`, wait for required checks and reviews, and have the designated
    maintainer merge it.
 4. Open the promotion PR from `dev` to `main`. Review the complete release scope;
@@ -49,7 +77,7 @@ development. The `v` prefix belongs to the tag, not the version number itself.
 Keep automatic head-branch deletion disabled for the permanent `dev` branch.
 Merge commits help preserve shared history between repeated promotions.
 
-## Create and push the tag
+### Create and push the tag
 
 Run from the intended repository with a clean working tree. Replace the version,
 repository name and commit placeholder throughout the examples. Confirm that
@@ -80,7 +108,7 @@ Push only the intended tag. A successful tag push does not certify CI and does
 not trigger the included CI workflow, which runs on branch pushes and PRs.
 Additional tag workflows, if added by a project, may run at this point.
 
-## Publish a GitHub Release
+### Publish a GitHub Release
 
 Create a draft from the existing remote tag:
 
@@ -95,15 +123,14 @@ gh release create v1.2.0 \
 
 `--verify-tag` requires the remote tag to exist rather than letting the CLI create
 one automatically. Open the draft in the repository's **Releases** page, review
-its notes and comparison range, add migration instructions and attach any project
-artifacts built from the tagged commit. Generated notes do not update a committed
-changelog. Publish the draft after reviewing it; that is the release publication
-step. Package publication and deployment remain project-specific.
+its notes and comparison range, add migration instructions, and attach the VSIX.
+Build it from the tagged commit with `npm ci` and `npm run package`. Review
+the draft and publish it.
 
 For later releases, optionally add `--notes-start-tag v1.1.0` to select the
 previous release explicitly. Omit it for the first release.
 
-## Prereleases
+### Prereleases
 
 For a release candidate, use a distinct tag such as `v1.3.0-rc.1` at a verified
 commit and add `--prerelease` to the draft creation command. The recommended
@@ -134,19 +161,11 @@ follow the project's deployment procedure; moving a Git tag is not a rollback.
 
 ## Automated releases
 
-### Configure the project
+### Configure release automation
 
-The default `release.json` uses a plain `VERSION` file and `sh scripts/test.sh`. Set `version_files` to the project's plain version files or npm manifests.
-When using npm, list both `package.json` and `package-lock.json` to update and
-validate their versions together. The `test` and optional `package` arrays
-contain commands as argument lists. The optional `assets` array contains
-relative globs, each of which must match at least one file. Asset basenames
-must be unique.
-
-Toolium Cucumber uses the Node version in `.nvmrc` and the locked VSCE dependency.
-Run `npm ci` and `npm run package` to build a local VSIX in `dist/`. CI uploads
-the VSIX as the `vsix` artifact for 14 days. The stable release workflow attaches
-the VSIX built from the stable commit to the GitHub Release.
+[`release.json`](release.json) lists `VERSION`, `package.json`, and
+`package-lock.json` as version files. It runs `sh scripts/test.sh` and
+`npm run package`, then collects the resulting VSIX from `dist/`.
 
 Set the repository variable `RELEASE_AUTOMATION_ENABLED` to `true` and configure
 `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` for the release GitHub App

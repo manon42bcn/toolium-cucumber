@@ -89,11 +89,14 @@ export async function findUsages(document: vscode.TextDocument, position: vscode
   return token.isCancellationRequested ? [] : results;
 }
 
-/** Register Find All References on supported resource files. */
+/** Expose the same reverse lookup through Find All References and native definition navigation. */
 export function registerUsageProviders(context: vscode.ExtensionContext): void {
   const selector: vscode.DocumentSelector = [{ language: 'yaml' }, { pattern: '**/*.{yaml,yml,json}' },
     { pattern: '**/toolium.cfg' }, { pattern: '**/local-toolium.cfg' }];
   context.subscriptions.push(
+    vscode.languages.registerDefinitionProvider(selector, {
+      provideDefinition: findUsages
+    }),
     vscode.languages.registerReferenceProvider(selector, {
       /** Return usages of the resource key under the cursor. */
       provideReferences(document, position, _context, token) {

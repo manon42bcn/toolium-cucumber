@@ -23,11 +23,3 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: sh scripts/test.sh
-      - run: npm run package
-      - name: Save VSIX for testing
-        uses: actions/upload-artifact@v7
-        with:
-          name: vsix
-          path: dist/*.vsix
-          if-no-files-found: error
-          retention-days: 14

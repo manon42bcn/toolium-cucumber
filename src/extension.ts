@@ -13,7 +13,6 @@ import { FeatureFormattingOptions, formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
 import { pickLaunchDirectory } from './launch-directory';
 import { registerScenarioTesting } from './scenario-testing';
-import { chooseBehaveLaunch, startBehaveLaunch } from './scenario-launch';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -29,7 +28,7 @@ interface EditorLinkRequest {
   line: number;
   character: number;
   text: string;
-  kind: 'resource' | 'jira' | 'scenario';
+  kind: 'resource' | 'jira';
 }
 
 /** Open a URL beside the active editor when the host exposes the integrated browser. */
@@ -638,7 +637,7 @@ export function activate(context: vscode.ExtensionContext): void {
     await vscode.window.showErrorMessage('Unable to open the Jira issue in the browser.');
   }
 
-  /** Link recognized resources, Jira IDs, and opt-in scenario headers to their existing actions. */
+  /** Link recognized resources and Jira IDs to their existing navigation actions. */
   function editorLinks(document: vscode.TextDocument, token: vscode.CancellationToken): vscode.DocumentLink[] {
     if (token.isCancellationRequested || !vscode.workspace.getWorkspaceFolder(document.uri)) return [];
     const links: vscode.DocumentLink[] = [];
@@ -663,37 +662,14 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     if (document.languageId !== language) return links;
-    const { parsed, allSections } = analyze(document);
-    const feature = parsed.document?.feature;
-    if (!feature) return links;
     const template = vscode.workspace.getConfiguration('tooliumCucumber.jira', document.uri).get('issueUrlTemplate', '');
-    const canOpenJira = !!jiraIssueUrl(template, 'TOOLIUM-1');
-    const canRun = vscode.workspace.isTrusted && document.uri.scheme === 'file'
-      && vscode.workspace.getConfiguration('tooliumCucumber.navigation', document.uri).get('runScenarioOnClick', false);
-    for (const section of allSections) {
-      if (canRun && isScenarioSection(section, feature.language)) {
-        const text = document.lineAt(section.line).text;
-        const colon = text.indexOf(':', section.column + section.keyword.length);
-        if (colon >= 0) {
-          const start = colon + 1 + (text.slice(colon + 1).match(/^\s*/)?.[0].length ?? 0);
-          const end = text.trimEnd().length;
-          let cursor = start;
-          // A resource inside a scenario title must keep its own navigation action.
-          for (const reference of placeholderMatches(text)) {
-            if (reference.end <= start || reference.start >= end) continue;
-            if (cursor < reference.start) add('scenario', section.line, cursor, reference.start, 'Run scenario');
-            cursor = reference.end;
-          }
-          if (cursor < end) add('scenario', section.line, cursor, end, 'Run scenario');
-        }
-      }
-      if (canOpenJira) {
-        for (const tag of section.tags) {
-          if (tag.originLine !== section.line || !/^@(?:jira|US)\./i.test(tag.name)) continue;
-          for (const issue of tag.name.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]*-\d+(?![\w-])/gi)) {
-            const start = tag.column + issue.index;
-            add('jira', tag.line, start, start + issue[0].length, 'Open Jira issue');
-          }
+    if (!jiraIssueUrl(template, 'TOOLIUM-1')) return links;
+    for (const section of analyze(document).allSections) {
+      for (const tag of section.tags) {
+        if (tag.originLine !== section.line || !/^@(?:jira|US)\./i.test(tag.name)) continue;
+        for (const issue of tag.name.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]*-\d+(?![\w-])/gi)) {
+          const start = tag.column + issue.index;
+          add('jira', tag.line, start, start + issue[0].length, 'Open Jira issue');
         }
       }
     }
@@ -711,23 +687,6 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.commands.executeCommand('toolium-cucumber.openResource', request);
     } else if (request.kind === 'jira') {
       await openJiraIssue(request.text);
-    } else if (request.kind === 'scenario' && document.languageId === language && document.uri.scheme === 'file'
-      && vscode.workspace.isTrusted
-      && vscode.workspace.getConfiguration('tooliumCucumber.navigation', document.uri).get('runScenarioOnClick', false)) {
-      const folder = vscode.workspace.getWorkspaceFolder(document.uri);
-      const { parsed, allSections } = analyze(document);
-      const feature = parsed.document?.feature;
-      if (!folder || !feature || !allSections.some((section) =>
-        section.line === request.line && isScenarioSection(section, feature.language))) return;
-      try {
-        const target = scenarioLocation(document, request.line);
-        const launch = await chooseBehaveLaunch(folder, 'scenario');
-        if (launch && !document.isClosed && !document.isDirty && document.version === request.version) {
-          await startBehaveLaunch(folder, launch, 'scenario', target, true);
-        }
-      } catch (error) {
-        void vscode.window.showErrorMessage(error instanceof Error ? error.message : 'Unable to launch the scenario.');
-      }
     }
   }
 
@@ -1279,11 +1238,20 @@ export function activate(context: vscode.ExtensionContext): void {
         const formatting: FeatureFormattingOptions = {
           paddings: config.get('paddings'),
           tablePadding: config.get('tablePadding'),
+          jiraStoryLineLength: config.get('jiraStoryLineLength', 120),
           consecutiveBlankLinesToOne: config.get('consecutiveBlankLinesToOne', false)
         };
-        return formatFeature(document.getText(), indent, formatting).map(({ line, text, deleteLine }) => {
-          if (deleteLine) return vscode.TextEdit.delete(new vscode.Range(line, 0, line + 1, 0));
+        return formatFeature(document.getText(), indent, formatting).map(({ line, text, deleteLine, insertBlankBefore }) => {
+          if (deleteLine) {
+            const end = line + 1 < document.lineCount ? new vscode.Position(line + 1, 0) : document.lineAt(line).range.end;
+            return vscode.TextEdit.delete(new vscode.Range(new vscode.Position(line, 0), end));
+          }
+          if (insertBlankBefore) {
+            const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+            return vscode.TextEdit.replace(document.lineAt(line).range, newline + text);
+          }
           const original = document.lineAt(line).text;
+          // A wrapped @US tag can contain newlines. Keep the edit anchored to the original line.
           let start = 0;
           let end = original.length;
           let newEnd = text.length;
@@ -1296,24 +1264,6 @@ export function activate(context: vscode.ExtensionContext): void {
           }
           return vscode.TextEdit.replace(new vscode.Range(line, start, line, end), text.slice(start, newEnd));
         });
-      }
-    }),
-    vscode.languages.registerHoverProvider(language, {
-      /** Show each effective tag and its declaration origin over a section heading. */
-      provideHover(document, position) {
-        const section = analyze(document).allSections.find((entry) => entry.line === position.line);
-        if (!section?.tags.length || position.character < section.column) {
-          return;
-        }
-
-        const contents = new vscode.MarkdownString('**Effective tags**\n\n');
-        for (const tag of section.tags) {
-          contents.appendMarkdown('- ');
-          const origin = tag.originLine === section.line ? 'Declared here' : `Inherited from ${tag.originLabel}`;
-          contents.appendText(`${tag.name} · ${origin}`);
-          contents.appendMarkdown('\n');
-        }
-        return new vscode.Hover(contents, document.lineAt(section.line).range);
       }
     }),
     vscode.languages.registerCompletionItemProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {

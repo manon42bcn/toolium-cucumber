@@ -11,13 +11,12 @@ const token = { isCancellationRequested: false };
 
 /** Capture reference-provider registration and source discovery in an invented workspace. */
 function usageFixture(settings = {}) {
-  let references;
+  let references, definitions;
   const opened = [];
-  let definitionRegistrations = 0;
   const target = uri('/repo/acceptance/common/steps.py');
   const vscode = createVscode({
     languages: {
-      registerDefinitionProvider: () => { definitionRegistrations++; return {}; },
+      registerDefinitionProvider: (_, provider) => { definitions = provider; return {}; },
       registerReferenceProvider: (_, provider) => { references = provider; return {}; }
     },
     workspace: {
@@ -38,7 +37,7 @@ function usageFixture(settings = {}) {
   });
   const api = loadWithVscode('usages', vscode);
   api.registerUsageProviders({ subscriptions: [] });
-  return { ...api, definitionRegistrations, references, opened };
+  return { ...api, definitions, references, opened };
 }
 const { yamlKeyAt, usageOffsets } = usageFixture();
 test('YAML key detection follows nested and quoted keys and ignores values, aliases and invalid paths',()=>{
@@ -89,11 +88,13 @@ test('branch searches include zero, one, or two brackets in the result ranges', 
   ['LANG:screen.alerts', '[LANG:screen.alerts.other]', 'LANG:screen.alerts.missing::en]', '[LANG:screen.alerts.open']);
 });
 
-test('Find All References searches the selected YAML branch without registering Go to Definition', async () => {
-  const { definitionRegistrations, references } = usageFixture();
+test('native definition navigation and Find All References return the same usages for a YAML branch', async () => {
+  const { definitions, references } = usageFixture();
   const parent = { ...doc, offsetAt: () => source.indexOf('errors') };
-  assert.equal((await references.provideReferences(parent, {}, {}, token)).length, 2);
-  assert.equal(definitionRegistrations, 0);
+  const results = await references.provideReferences(parent, {}, {}, token);
+  assert.equal(results.length, 2);
+  assert.deepEqual(await definitions.provideDefinition(parent, {}, token), results);
+  assert.deepEqual(await definitions.provideDefinition({ ...doc, offsetAt: () => source.indexOf('value') }, {}, token), []);
 });
 
 test('cancelled usage requests do not open documents', async () => {

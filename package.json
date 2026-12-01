@@ -2,7 +2,7 @@
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
-  "version": "0.2.1-dev.0",
+  "version": "1.0.0-dev.0",
   "publisher": "manon42bcn",
   "repository": {
     "type": "git",
@@ -84,15 +84,21 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
-        "tooliumCucumber.navigation.runScenarioOnClick": {
-          "type": "boolean",
-          "default": false,
+        "tooliumCucumber.formatter.jiraStoryLineLength": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 8,
+          "maximum": 1000,
           "scope": "resource",
-          "description": "Run a scenario or outline when following the link on its title with Cmd-click or Ctrl-click."
+          "description": "Maximum line length for feature-level @US tags. Long tags wrap between Jira IDs."
         },
         "tooliumCucumber.formatter.paddingSymbol": {
           "type": "string",
-          "enum": ["editor", "space", "tab"],
+          "enum": [
+            "editor",
+            "space",
+            "tab"
+          ],
           "default": "editor",
           "scope": "resource",
           "description": "Indentation symbol for feature formatting. Editor uses the active editor's indentation style."
@@ -104,16 +110,29 @@
           "description": "Absolute indentation counts for Gherkin keywords and Toolium Actions headings.",
           "items": {
             "type": "object",
-            "required": ["keyword", "padding"],
+            "required": [
+              "keyword",
+              "padding"
+            ],
             "additionalProperties": false,
             "properties": {
-              "keyword": { "type": "string", "minLength": 1 },
-              "padding": { "type": "integer", "minimum": 0, "maximum": 1000 }
+              "keyword": {
+                "type": "string",
+                "minLength": 1
+              },
+              "padding": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              }
             }
           }
         },
         "tooliumCucumber.formatter.tablePadding": {
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "default": null,
           "minimum": 0,
           "maximum": 1000,

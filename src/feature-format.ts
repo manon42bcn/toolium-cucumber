@@ -1,5 +1,5 @@
 import { dialects } from '@cucumber/gherkin';
-import { isTooliumActionHeading, parseFeature } from './feature';
+import { isTooliumActionHeading, parseFeature, uniqueJiraSummaries } from './feature';
 
 type GherkinDocument = NonNullable<ReturnType<typeof parseFeature>['document']>;
 type Feature = NonNullable<GherkinDocument['feature']>;
@@ -15,12 +15,14 @@ interface FeatureLineEdit {
   line: number;
   text: string;
   deleteLine?: true;
+  insertBlankBefore?: true;
 }
 
 export interface FeatureFormattingOptions {
   paddings?: readonly { keyword: string; padding: number }[];
   tablePadding?: number | null;
   consecutiveBlankLinesToOne?: boolean;
+  jiraStoryLineLength?: number;
 }
 
 /** Remove only standard indentation, preserving the remainder of the source line. */
@@ -52,6 +54,13 @@ function rawCells(line: string): string[] | undefined {
 function semanticDocument(document: GherkinDocument, collapse: boolean): string {
   return JSON.stringify(document, function normalizeFormatting(key, value) {
     if (key === 'id' || key === 'location') return;
+    if (key === 'tags' && document.feature && this === document.feature) {
+      // A wrapped or deduplicated @US summary still carries the same Jira IDs.
+      return {
+        tags: document.feature.tags.filter((tag) => !tag.name.startsWith('@US.')),
+        stories: uniqueJiraSummaries(document.feature).summaries.flatMap(({ stories }) => stories)
+      };
+    }
     if (key !== 'description' || typeof value !== 'string') return value;
     if (this === document.feature) {
       // Toolium recognizes action headings independently of their indentation.
@@ -59,6 +68,20 @@ function semanticDocument(document: GherkinDocument, collapse: boolean): string 
     }
     return collapse ? value.replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n') : value;
   });
+}
+
+/** Split a summary at Jira ID boundaries and give every continuation its own tag prefix. */
+function wrapJiraStories(stories: readonly string[], width: number): string[] {
+  const tags: string[] = [];
+  for (const story of stories) {
+    const current = tags.at(-1);
+    if (current && current.length + story.length + 1 <= width) {
+      tags[tags.length - 1] = `${current}:${story}`;
+    } else {
+      tags.push(`@US.${story}`);
+    }
+  }
+  return tags;
 }
 
 /** Reindent parsed features with optional absolute padding overrides and blank-line cleanup. */
@@ -73,6 +96,7 @@ export function formatFeature(source: string, indent: string, options: FeatureFo
   const edits = new Map<number, string>();
   const protectedLines = new Set<number>();
   const removed = new Set<number>();
+  const insertBlankBefore = new Set<number>();
   const symbol = indent.startsWith('\t') ? '\t' : ' ';
   const paddings = new Map<string, number>();
   for (const entry of Array.isArray(options.paddings) ? options.paddings : []) {
@@ -82,6 +106,38 @@ export function formatFeature(source: string, indent: string, options: FeatureFo
   }
   const dialect = dialects[document.feature.language];
   const stepKeywords = ['given', 'when', 'then', 'and', 'but'] as const;
+
+  /** Normalize feature summary tags while keeping unrelated tags and inline text in order. */
+  function alignJiraSummaries(feature: Feature): void {
+    const { summaries } = uniqueJiraSummaries(feature);
+    const byTag = new Map(summaries.map(({ tag, stories }) => [tag, stories]));
+    const tagLines = new Map<number, Feature['tags'][number][]>();
+    for (const tag of feature.tags) {
+      const line = tag.location.line - 1;
+      const tags = tagLines.get(line) ?? [];
+      tags.push(tag);
+      tagLines.set(line, tags);
+    }
+    const limit = validPadding(options.jiraStoryLineLength) && options.jiraStoryLineLength >= 8
+      ? options.jiraStoryLineLength : 120;
+    for (const [line, tags] of tagLines) {
+      if (!tags.some((tag) => byTag.has(tag))) continue;
+      const prefix = edits.get(line)?.match(/^[ \t]*/)?.[0] ?? '';
+      const last = tags[tags.length - 1];
+      const suffix = lines[line].slice((last.location.column ?? 1) - 1 + last.name.length);
+      const parts = tags.flatMap((tag) => byTag.has(tag) ? wrapJiraStories(byTag.get(tag)!, limit - prefix.length) : [tag.name]);
+      if (!parts.length && !suffix.trim()) {
+        removed.add(line);
+        continue;
+      }
+      const joined = prefix + parts.join(' ') + suffix;
+      const wrapped = joined.length > limit && parts.length > 1;
+      const newline = separated[line * 2 + 1] ?? '\n';
+      if (wrapped || parts.join(' ') !== tags.map((tag) => tag.name).join(' ')) {
+        edits.set(line, wrapped ? parts.map((tag) => prefix + tag).join(newline) + suffix : joined);
+      }
+    }
+  }
 
   /** Ignore malformed or impractically large settings values. */
   function validPadding(value: unknown): value is number {
@@ -163,6 +219,21 @@ export function formatFeature(source: string, indent: string, options: FeatureFo
     }
   }
 
+  /** Keep one separator before a section and its leading tags or contiguous comments. */
+  function separateSection(section: Scenario | Examples): void {
+    let start = (section.tags[0] ?? section).location.line - 1;
+    while (start > 0 && /^\s*#/.test(lines[start - 1])) start--;
+    let separator = start - 1;
+    if (!/^[ \t]*$/.test(lines[separator])) {
+      insertBlankBefore.add(start);
+      return;
+    }
+    edits.set(separator, '');
+    while (--separator >= 0 && /^[ \t]*$/.test(lines[separator])) {
+      removed.add(separator);
+    }
+  }
+
   /** Visit a Gherkin section and assign depths to its headings, tags, steps, and arguments. */
   function visit(section: Section, fallback: string): void {
     const keyword = 'language' in section ? 'feature' : 'children' in section ? 'rule'
@@ -174,7 +245,10 @@ export function formatFeature(source: string, indent: string, options: FeatureFo
       section.tags.forEach((tag) => reindent(tag.location.line - 1, prefix));
     }
     if ('children' in section) {
+      let previousScenario = false;
       for (const child of section.children) {
+        if (previousScenario && child.scenario) separateSection(child.scenario);
+        previousScenario = !!child.scenario;
         const nested = child.scenario ?? child.background ?? ('rule' in child ? child.rule : undefined);
         if (nested) {
           visit(nested, prefix + indent);
@@ -194,6 +268,8 @@ export function formatFeature(source: string, indent: string, options: FeatureFo
         }
       }
       if ('examples' in section) {
+        const [firstExamples] = section.examples;
+        if (section.steps.length && firstExamples) separateSection(firstExamples);
         section.examples.forEach((examples) => visit(examples, prefix + indent));
       }
     } else if (section.tableHeader) {
@@ -202,24 +278,33 @@ export function formatFeature(source: string, indent: string, options: FeatureFo
   }
 
   visit(document.feature, '');
+  alignJiraSummaries(document.feature);
   alignActionHeadings(document.feature);
+  // Keep the newline after the last content line and strip all subsequent blank lines.
+  for (let line = lines.length - 1; line > 0 && /^[ \t]*$/.test(lines[line]); line--) {
+    if (line < lines.length - 1 || lines[line].length) removed.add(line);
+  }
   if (options.consecutiveBlankLinesToOne) {
     let previousBlank = false;
     // The final split entry may represent the existing final newline rather than a physical line.
     for (let line = 0; line + 1 < lines.length; line++) {
+      // Section separators already chose which empty line to keep.
+      if (removed.has(line)) continue;
       const blank = !protectedLines.has(line) && /^[ \t]*$/.test(lines[line]);
       if (blank && previousBlank) removed.add(line);
       previousBlank = blank;
     }
   }
-  const changes: FeatureLineEdit[] = [...edits].filter(([line, text]) => lines[line] !== text && !removed.has(line))
+  const changes: FeatureLineEdit[] = [...edits].filter(([line, text]) =>
+    lines[line] !== text && !removed.has(line) && !insertBlankBefore.has(line))
     .map(([line, text]) => ({ line, text }));
   for (const line of removed) changes.push({ line, text: '', deleteLine: true });
+  for (const line of insertBlankBefore) changes.push({ line, text: edits.get(line) ?? lines[line], insertBlankBefore: true });
   if (!changes.length) {
     return [];
   }
-  for (const { line, text, deleteLine } of changes) {
-    separated[line * 2] = text;
+  for (const { line, text, deleteLine, insertBlankBefore } of changes) {
+    separated[line * 2] = insertBlankBefore ? separated[line * 2 - 1] + text : text;
     if (deleteLine) separated[line * 2 + 1] = '';
   }
   // Reparse before requesting edits so unfamiliar syntax cannot silently change the feature's meaning.

@@ -1,0 +1,62 @@
+{
+  "files.associations": {
+    "*.feature": "gherkin"
+  },
+  "tooliumCucumber.pythonInterpreter": "",
+  "tooliumCucumber.stepImportPaths": [],
+  "tooliumCucumber.execution.showScenarioResults": true,
+  "tooliumCucumber.execution.hideTerminalOnStart": true,
+  "tooliumCucumber.jira.issueUrlTemplate": "",
+  "tooliumCucumber.jira.openInIntegratedBrowser": false,
+  "tooliumCucumber.jira.issuePrefixes": [],
+  "tooliumCucumber.resources.resourcePaths": [
+    "acceptance/resources/language"
+  ],
+  "tooliumCucumber.resources.configurationPaths": [
+    "acceptance/settings"
+  ],
+  "tooliumCucumber.resources.baseConfigurationFiles": [
+    "global-properties.json",
+    "common-properties.json"
+  ],
+  "tooliumCucumber.resources.configurationExcludePatterns": [
+    "**/private.json",
+    "**/private-properties.json",
+    "**/*-private.json",
+    "**/*-private-properties.json"
+  ],
+  "tooliumCucumber.resources.poeditorPaths": [
+    "acceptance/resources/poeditor"
+  ],
+  "tooliumCucumber.resources.poeditorSearchType": "exact",
+  "tooliumCucumber.resources.poeditorKeyField": "reference",
+  "tooliumCucumber.resources.poeditorPrefixes": [],
+  "tooliumCucumber.resources.tooliumPaths": [
+    "acceptance/settings"
+  ],
+  "tooliumCucumber.resources.filePath": "acceptance/resources",
+  "tooliumCucumber.resources.base64Path": "acceptance/resources",
+  "tooliumCucumber.resources.referencePaths": [
+    "acceptance/common",
+    "acceptance/features"
+  ],
+  "tooliumCucumber.formatter.paddingSymbol": "editor",
+  "tooliumCucumber.formatter.paddings": [],
+  "tooliumCucumber.formatter.tablePadding": null,
+  "tooliumCucumber.formatter.jiraStoryLineLength": 120,
+  "tooliumCucumber.formatter.consecutiveBlankLinesToOne": false,
+  "[gherkin]": {
+    "editor.defaultFormatter": "manon42bcn.toolium-cucumber",
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    "editor.autoIndent": "full",
+    "editor.formatOnSave": false
+  },
+  "testing.gutterEnabled": true,
+  "[python]": {
+    "editor.quickSuggestions": {
+      "strings": "off"
+    }
+  }
+}
