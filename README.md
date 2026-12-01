@@ -3,6 +3,9 @@
 A VS Code extension for editing and running `.feature` files in projects
 using Toolium or Toolium Telefónica.
 
+For more about the framework, see the [Toolium documentation](https://toolium.readthedocs.io/en/latest/)
+and the [Toolium package on PyPI](https://pypi.org/project/toolium/).
+
 ## Install the extension
 
 Download the `.vsix` from [GitHub Releases](https://github.com/manon42bcn/toolium-cucumber/releases).
