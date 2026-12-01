@@ -67,11 +67,14 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
   let panel: vscode.WebviewPanel | undefined;
   let displayedLaunch: LiveLaunch | undefined;
   let actions: ViewActions | undefined;
+  let viewId = '';
   const launches = new Map<string, LiveLaunch>();
 
-  /** Render results beside the editor and keep focus where the user is working. */
-  function showReport(report: LiveLaunch['report'], state: RunState): void {
-    actions = { nonce: randomBytes(18).toString('hex'), terminal: !!displayedLaunch, locations: [] };
+  /** Render results beside the editor, keeping display state only within the same report. */
+  function showReport(report: LiveLaunch['report'], state: RunState, reset = false): void {
+    const nonce = randomBytes(18).toString('hex');
+    if (reset || !panel) viewId = nonce;
+    actions = { nonce, viewId, terminal: !!displayedLaunch, locations: [] };
     const html = scenarioResultsHtml(report?.scenarios ?? [], state, actions);
     if (!panel) {
       panel = vscode.window.createWebviewPanel('tooliumCucumber.scenarioResults', 'Scenario Results',
@@ -198,7 +201,7 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
         const bytes = await vscode.workspace.fs.readFile(file);
         const report = readScenarioResults(new TextDecoder().decode(bytes));
         displayedLaunch = undefined;
-        showReport(report, 'finished');
+        showReport(report, 'finished', true);
         panel?.reveal(undefined, true);
       } catch (error) {
         void vscode.window.showErrorMessage(`Unable to open Scenario Results. ${error instanceof Error ? error.message : ''}`);
@@ -226,7 +229,7 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
           /** Start the live view before the adapter launches the Python process. */
           onWillStartSession() {
             displayedLaunch = launch;
-            showReport(undefined, 'running');
+            showReport(undefined, 'running', true);
             panel?.reveal(undefined, true);
             launch.polling = fileRevision(uri).then((revision) => {
               launch.previous = revision;

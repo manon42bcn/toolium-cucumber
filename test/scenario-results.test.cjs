@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
+const { Script } = require('node:vm');
 const { readScenarioResults, scenarioResultsHtml } = require('../out/scenario-results');
 
 test('groups outline rows by location and renders steps in declaration order as plain text', () => {
@@ -36,7 +37,13 @@ test('groups outline rows by location and renders steps in declaration order as 
   assert.match(html, /0\.25 s/);
   assert.match(html, /Expected &lt;80&gt; &amp; got 90/);
   assert.ok(html.indexOf('Given a cart') < html.indexOf('Then the total is 80'));
-  assert.match(html, /<details class="error"><summary>Setup failed<\/summary>/);
+  assert.match(html, /<details class="error" data-detail="scenario-3-error"><summary>Setup failed<\/summary>/);
+  assert.match(html, /id="only-failures" aria-pressed="false">Only Failures/);
+  assert.match(html, /id="next-failure">Next Failure/);
+  assert.match(html, /data-anchor="scenario-2-step-2" data-failure/);
+  assert.match(html, /data-anchor="scenario-3" data-failure/);
+  assert.doesNotMatch(html, /data-anchor="scenario-1" data-failure/);
+  assert.doesNotThrow(() => new Script(/<script nonce="synthetic">([\s\S]+?)<\/script>/.exec(html)[1]));
   assert.match(html, /Go to Step/);
   assert.match(html, /Go to Scenario/);
   assert.match(html, /Show Terminal/);

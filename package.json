@@ -33,6 +33,10 @@
         "title": "Toolium Cucumber: Get Scenario Name at Cursor"
       },
       {
+        "command": "toolium-cucumber.scenarioTarget",
+        "title": "Toolium Cucumber: Get Scenario Location at Cursor"
+      },
+      {
         "command": "toolium-cucumber.featurePath",
         "title": "Toolium Cucumber: Get Active Feature Path"
       },
@@ -291,6 +295,10 @@
       "commandPalette": [
         {
           "command": "toolium-cucumber.scenarioName",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.scenarioTarget",
           "when": "false"
         },
         {

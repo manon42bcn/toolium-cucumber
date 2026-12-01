@@ -112,23 +112,37 @@ that import them.
 
 ## Select a scenario for F5
 
-In a Behave launch configuration that filters by name, use the following
-arguments to select the scenario under the cursor:
+The VSIX includes a [launch template](docs/launch.example.json) with
+configurations for a scenario, a feature, a directory, and Jira filtering.
+Copy the entries you need into the `configurations` array in
+`.vscode/launch.json`. Adjust the working directory, environment file, and
+output path to match your project. On Windows, use `;` between paths in
+`PYTHONPATH`.
+
+The VSIX also includes [example settings](docs/profile-settings.jsonc).
+Copy the relevant entries into the profile settings or
+`.vscode/settings.json` in your project. VS Code applies the extension's
+defaults when those settings are absent.
+
+In your `debugpy` launch configuration for the `behave` module, use a single
+target argument to select the exact scenario under the cursor:
 
 ```json
-"args": ["${file}", "-n", "${command:toolium-cucumber.scenarioName}"]
+"args": ["${command:toolium-cucumber.scenarioTarget}"]
 ```
 
-Keep the project's interpreter, working directory, environment, and other
-arguments. The command returns the Gherkin title from the scenario header,
-its steps, or its Examples block. An Examples row resolves to the whole
-Scenario Outline. Behave applies the project's normal selection and skip
-rules. The launch stops if the active file is invalid or the cursor is
-outside a named scenario.
+Replace the previous file and `-n` selector with this argument. Keep the
+project's interpreter, working directory, environment, filters, and formatter
+arguments. Save the feature before launching. The command uses the scenario's
+header line from anywhere in its block, including its Examples. Selecting a
+Scenario Outline runs all of its rows eligible under the project's skip rules.
 
-Behave treats `-n` as a name pattern. Duplicate names or regular expression
-characters can affect which scenarios match, just as with a manually
-selected title.
+Use **Run** or **Debug** above a scenario or outline header to launch the same
+target directly. **Run** ignores breakpoints and **Debug** honors them. The
+buttons use the project's Behave launch configuration containing
+`${command:toolium-cucumber.scenarioTarget}`. If several configurations use
+that argument, VS Code prompts you to choose one. Existing name-based launches
+can still use `${command:toolium-cucumber.scenarioName}` with Behave's `-n` filter.
 
 ### Select scenarios by Jira issue ID
 
@@ -211,7 +225,7 @@ terminal formatter:
   "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
 },
 "args": [
-  "${file}", "-n", "${command:toolium-cucumber.scenarioName}",
+  "${command:toolium-cucumber.scenarioTarget}",
   "--format", "toolium_cucumber_results:ResultsFormatter",
   "--outfile", "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
   "--format", "pretty"
@@ -244,6 +258,11 @@ by Examples row. Expand any scenario or row to see its steps, durations,
 and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
+
+Use **Only Failures** to hide scenarios and Examples rows without a failure.
+**Next Failure** jumps to the next failed step or scenario error and wraps
+after the last one. The filter, expanded sections, and reading position are
+preserved while the current report updates.
 
 Set `tooliumCucumber.execution.showScenarioResults` to `false` in your
 user or workspace settings to keep F5 executions in the integrated terminal
@@ -367,8 +386,8 @@ To format features when saving, enable the standard VS Code setting for Gherkin:
 
 Run `npm ci` to install dependencies and `npm test` to build and run the tests.
 Run `npm run package` to create the VSIX in `dist/`. The VSIX includes the
-bundled extension, its third-party notices, and the runtime assets listed in
-`.vscodeignore`.
+bundled extension, its third-party notices, runtime assets, and configuration
+examples listed in `.vscodeignore`.
 Press F5 in VS Code to launch an Extension Development Host and try the
 `test/fixtures/observatory.feature` example.
 

@@ -429,13 +429,18 @@ export function featureSections(feature: Feature, lines: readonly string[]): Fea
 export function scenarioAtLine(
   sections: readonly FeatureSection[], language: string, line: number
 ): FeatureSection | undefined {
-  const dialect = dialects[language];
   const section = sections.find(({ startLine, endLine }) => startLine <= line && line <= endLine);
-  if (!dialect || !section) {
+  if (!section) {
     return;
   }
-  if (dialect.scenario.includes(section.keyword) || dialect.scenarioOutline.includes(section.keyword)) {
+  if (isScenarioSection(section, language)) {
     return section;
   }
   return scenarioAtLine(section.children, language, line);
+}
+
+/** Identify regular scenarios and outlines using the feature's Gherkin dialect. */
+export function isScenarioSection(section: FeatureSection, language: string): boolean {
+  const dialect = dialects[language];
+  return !!dialect && (dialect.scenario.includes(section.keyword) || dialect.scenarioOutline.includes(section.keyword));
 }

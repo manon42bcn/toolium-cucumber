@@ -1,5 +1,5 @@
 {
-  // Toolium Cucumber settings for an isolated VS Code profile.
+  // Example Toolium Cucumber settings for a VS Code profile or workspace.
   // Paths are relative to the workspace folder unless an absolute interpreter path is provided.
   // A resource path list of [] disables discovery. Use [""] to search from the workspace root.
 

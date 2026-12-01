@@ -1,4 +1,4 @@
-# Include only the extension entry point, runtime assets, and license information.
+# Include the extension entry point, runtime assets, license information, and configuration examples.
 **
 !package.json
 !README.md
@@ -11,3 +11,5 @@
 !snippets/gherkin.json
 !syntaxes/gherkin.language-configuration.json
 !syntaxes/gherkin.tmLanguage.json
+!docs/profile-settings.jsonc
+!docs/launch.example.json
