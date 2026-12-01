@@ -18,7 +18,8 @@ class BehaveResultsTest(unittest.TestCase):
             workspace = Path(directory)
             features = workspace / 'features'
             (features / 'steps').mkdir(parents=True)
-            (features / 'cart.feature').write_text(
+            feature = features / 'cart totals.feature'
+            feature.write_text(
                 'Feature: Cart\n'
                 '  Background:\n'
                 '    Given a cart\n'
@@ -39,6 +40,10 @@ class BehaveResultsTest(unittest.TestCase):
                 '      | 4     |\n'
                 '  @broken_hook\n'
                 '  Scenario: Fail during setup\n'
+                '    Given a cart\n'
+                '  Scenario: Same title (draft)\n'
+                '    Given a cart\n'
+                '  Scenario: Same title (draft)\n'
                 '    Given a cart\n',
                 encoding='utf-8',
             )
@@ -73,11 +78,12 @@ class BehaveResultsTest(unittest.TestCase):
             result_file = workspace / 'results.jsonl'
             command = [sys.executable, '-m', 'behave', '--no-color']
             baseline = subprocess.run(
-                [*command, '--format', 'pretty'], cwd=workspace, env=env, capture_output=True, text=True,
+                [*command, str(feature), '--format', 'pretty'], cwd=workspace, env=env, capture_output=True, text=True,
             )
+            formatter_args = ['--format', 'toolium_cucumber_results:ResultsFormatter',
+                              '--outfile', str(result_file), '--format', 'pretty']
             collected = subprocess.run(
-                [*command, '--format', 'toolium_cucumber_results:ResultsFormatter',
-                 '--outfile', str(result_file), '--format', 'pretty'],
+                [*command, str(feature), *formatter_args],
                 cwd=workspace, env=env, capture_output=True, text=True,
             )
             self.assertEqual(baseline.returncode, 1, baseline.stderr)
@@ -91,9 +97,9 @@ class BehaveResultsTest(unittest.TestCase):
             self.assertTrue(all(example['location']['line'] == 4 for example in examples))
             scenarios = [event for event in events if event['event'] == 'scenarioFinished']
             self.assertEqual([event['status'] for event in scenarios], [
-                'passed', 'failed', 'skipped', 'skipped', 'hook_error',
+                'passed', 'failed', 'skipped', 'skipped', 'hook_error', 'passed', 'passed',
             ])
-            self.assertIn('Setup failed', scenarios[-1]['error'])
+            self.assertIn('Setup failed', scenarios[4]['error'])
             failed_steps = [event for event in events if event['event'] == 'stepFinished' and event['scenarioId'] == 2]
             self.assertEqual([event['status'] for event in failed_steps], ['passed', 'failed', 'skipped'])
             self.assertIn('Wrong total', failed_steps[1]['error'])
@@ -101,6 +107,22 @@ class BehaveResultsTest(unittest.TestCase):
                            if event['event'] == 'stepStarted' and event['scenarioId'] == 2)
             self.assertEqual(events[started]['stepId'], failed_steps[0]['stepId'])
             self.assertLess(started, events.index(failed_steps[0]))
+
+            for line, exit_code, expected in [
+                (4, 1, [(9, 'passed'), (10, 'failed'), (14, 'skipped'), (18, 'skipped')]),
+                (24, 0, [(24, 'passed')]),
+            ]:
+                with self.subTest(line=line):
+                    selected = subprocess.run(
+                        [*command, f'{feature}:{line}', '--no-skipped', *formatter_args],
+                        cwd=workspace, env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(selected.returncode, exit_code, selected.stderr + selected.stdout)
+                    selected_events = [json.loads(event) for event in result_file.read_text(encoding='utf-8').splitlines()]
+                    locations = {event['scenarioId']: event['location']['line'] for event in selected_events
+                                 if event['event'] == 'scenarioStarted'}
+                    self.assertEqual([(locations[event['scenarioId']], event['status']) for event in selected_events
+                                      if event['event'] == 'scenarioFinished'], expected)
 
 
 if __name__ == '__main__':

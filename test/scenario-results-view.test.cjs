@@ -66,6 +66,7 @@ test('follows a running step and retains partial results when the user cancels t
     const tracker = trackerFactory.createDebugAdapterTracker(session);
     tracker.onWillStartSession();
     assert.match(panel.webview.html, /Waiting for scenario results/);
+    const viewId = /const viewId = "([^"]+)"/.exec(panel.webview.html)[1];
     tracker.onDidSendMessage({ type: 'request', command: 'runInTerminal', seq: 3 });
     tracker.onWillReceiveMessage({ type: 'response', command: 'runInTerminal', request_seq: 2,
       success: true, body: { shellProcessId: 42 } });
@@ -84,6 +85,7 @@ test('follows a running step and retains partial results when the user cancels t
       { event: 'stepFinished', scenarioId: 1, stepId: 2, status: 'failed', error: 'Unexpected cloud' }
     ].map((event) => JSON.stringify(event)).join('\n') + '\n';
     await waitForHtml(panel, /class="status running"/);
+    assert.ok(panel.webview.html.includes(`const viewId = "${viewId}"`));
     tracker.onWillReceiveMessage({ type: 'request', command: 'disconnect' });
     await terminate(session);
     assert.match(panel.webview.html, /Cancelled/);

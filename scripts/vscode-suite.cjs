@@ -363,19 +363,28 @@ async function testScenarioLaunchSelection(workspace) {
   ].join('\n'));
   const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
   const command = 'toolium-cucumber.scenarioName';
-  for (const [line, title] of [
-    [4, 'Record an image (manual)'], [5, 'Record an image (manual)'],
-    [6, 'Adjust the lens'], [7, 'Adjust the lens'], [10, 'Adjust the lens'],
-    [12, 'Record an image (manual)']
+  const targetCommand = 'toolium-cucumber.scenarioTarget';
+  for (const [line, title, header] of [
+    [4, 'Record an image (manual)', 5], [5, 'Record an image (manual)', 5],
+    [6, 'Adjust the lens', 7], [7, 'Adjust the lens', 7], [10, 'Adjust the lens', 7],
+    [12, 'Record an image (manual)', 12]
   ]) {
     editor.selection = new vscode.Selection(line, 0, line, 0);
     assert.equal(await vscode.commands.executeCommand(command), title);
+    assert.equal(await vscode.commands.executeCommand(targetCommand), `${uri.fsPath}:${header}`);
   }
   for (const line of [0, 2, 3]) {
     editor.selection = new vscode.Selection(line, 0, line, 0);
     await assert.rejects(async () => vscode.commands.executeCommand(command), /Place the cursor/);
+    await assert.rejects(async () => vscode.commands.executeCommand(targetCommand), /Place the cursor/);
     assert.equal(await vscode.commands.executeCommand('toolium-cucumber.featurePath'), editor.document.uri.fsPath);
   }
+  const lenses = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', uri, 10);
+  assert.deepEqual(lenses.filter(({ command }) => command?.command === 'toolium-cucumber.launchScenario')
+    .map(({ range, command }) => [range.start.line, command.title, command.arguments[3]]), [
+    [4, 'Run', true], [4, 'Debug', false], [6, 'Run', true], [6, 'Debug', false],
+    [11, 'Run', true], [11, 'Debug', false]
+  ]);
   const python = await write(workspace, 'launch/observatory.py', 'name = "Observatory"\n');
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(python));
   await assert.rejects(async () => vscode.commands.executeCommand('toolium-cucumber.featurePath'), /Open a feature file/);
