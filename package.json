@@ -84,6 +84,14 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
+        "tooliumCucumber.formatter.jiraStoryLineLength": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 8,
+          "maximum": 1000,
+          "scope": "resource",
+          "description": "Maximum line length for feature-level @US tags. Long tags wrap between Jira IDs."
+        },
         "tooliumCucumber.formatter.paddingSymbol": {
           "type": "string",
           "enum": ["editor", "space", "tab"],

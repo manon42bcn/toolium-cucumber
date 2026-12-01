@@ -120,6 +120,34 @@ test('applies absolute keyword and table paddings and collapses only unprotected
   assert.deepEqual(formatFeature(expected, '  ', options), []);
 });
 
+test('wraps colon-separated feature story IDs without duplicates or changes to acceptance tags', () => {
+  const source = [
+    '@smoke @US.ORBIT-12,ORBIT-13:ORBIT-14:orbit-12 @slow',
+    '@US.ORBIT-13:ORBIT-15',
+    '@US.ORBIT-15',
+    'Feature: Archive observations',
+    '  @jira.ac.ORBIT-12#AC1,AC2',
+    '  Scenario: Save a note',
+    '    Given a journal',
+    ''
+  ].join('\r\n');
+  const expected = [
+    '@smoke',
+    '@US.ORBIT-12:ORBIT-13',
+    '@US.ORBIT-14',
+    '@slow',
+    '@US.ORBIT-15',
+    'Feature: Archive observations',
+    '  @jira.ac.ORBIT-12#AC1,AC2',
+    '  Scenario: Save a note',
+    '    Given a journal',
+    ''
+  ].join('\r\n');
+  const options = { jiraStoryLineLength: 24 };
+  assert.equal(apply(source, '  ', options), expected);
+  assert.deepEqual(formatFeature(expected, '  ', options), []);
+});
+
 test('recognizes localized keywords while accepting dialect-specific padding overrides', () => {
   const source = '# language: es\nCaracterística: Navigation\nEscenario: Find a route\nDado a map\nCuando I read it';
   const options = { paddings: [{ keyword: 'Scenario', padding: 2 }, { keyword: 'Given', padding: 4 },

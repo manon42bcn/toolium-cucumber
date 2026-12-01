@@ -1238,6 +1238,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const formatting: FeatureFormattingOptions = {
           paddings: config.get('paddings'),
           tablePadding: config.get('tablePadding'),
+          jiraStoryLineLength: config.get('jiraStoryLineLength', 120),
           consecutiveBlankLinesToOne: config.get('consecutiveBlankLinesToOne', false)
         };
         return formatFeature(document.getText(), indent, formatting).map(({ line, text, deleteLine, insertBlankBefore }) => {

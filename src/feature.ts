@@ -266,14 +266,19 @@ function summaryEdit(anchor: Feature['tags'][number] | Feature, length: number, 
 }
 
 /** Drop repeated Jira IDs across feature-level summary tags, retaining their first spelling and position. */
-function uniqueJiraSummaries(feature: Feature, referenced?: ReadonlySet<string>) {
+export function uniqueJiraSummaries(feature: Feature, referenced?: ReadonlySet<string>) {
   const seen = new Set<string>();
   const duplicates = new Set<string>();
+  const jiraId = /^[A-Z][A-Z0-9_]*-\d+$/i;
   const summaries = feature.tags.filter((tag) => tag.name.startsWith('@US.')).map((tag) => {
-    const stories = tag.name.slice(4).split(':').filter((story) => {
+    const stories = tag.name.slice(4).split(':').flatMap((story) => {
+      // Only migrate comma-separated lists when every member is a concrete Jira ID.
+      const entries = story.split(',');
+      return entries.every((entry) => jiraId.test(entry)) ? entries : [story];
+    }).filter((story) => {
       const key = story.toUpperCase();
       if (!key || (referenced && !referenced.has(key))) return false;
-      if (seen.has(key) && /^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
+      if (seen.has(key) && jiraId.test(key)) {
         duplicates.add(key);
         return false;
       }

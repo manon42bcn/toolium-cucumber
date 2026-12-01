@@ -28,6 +28,11 @@ menu to add missing story keys, remove duplicate Jira IDs, or create the
 summary. Each Jira ID appears once across the feature-level `@US.` tags,
 regardless of how many acceptance criteria refer to it. The action preserves
 other existing story keys and ignores acceptance tags with placeholders.
+Separate IDs in a summary with colons. Format Document normalizes comma
+separators between concrete Jira IDs, removes duplicate IDs across the
+feature header, and wraps long summaries onto lines that each start with
+`@US.`. Set `tooliumCucumber.formatter.jiraStoryLineLength` to change the
+default limit of 120 characters. Acceptance tags keep their own syntax.
 
 Run **Toolium Cucumber: Clean Feature @US Tag** from the Command Palette to
 remove duplicate story keys and keys with no concrete acceptance tag in the feature.
