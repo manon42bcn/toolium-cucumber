@@ -1,9 +1,18 @@
 import * as vscode from 'vscode';
-import { configurationFileKind } from './resolver';
+import { configurationFileKind, PoeOptions } from './resolver';
 import { configuredBases, resourceConfiguration, resourceRelativePath } from './paths';
 import { configurationExcluded, defaultConfigurationExcludePatterns } from './configurationExclusions';
 
 export type ResourceKind = 'LANG' | 'CONF' | 'POE' | 'TOOLIUM';
+
+/** Read the same POEditor matching settings for navigation and previews. */
+export function poeOptions(config: vscode.WorkspaceConfiguration): PoeOptions {
+  return {
+    searchType: config.get<'exact' | 'contains'>('poeditorSearchType', 'exact'),
+    keyField: config.get<string>('poeditorKeyField', 'reference'),
+    prefixes: config.get<string[]>('poeditorPrefixes', [])
+  };
+}
 
 /**
  * Discovers navigation and completion resources in the source file's workspace.

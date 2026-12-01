@@ -1,6 +1,6 @@
 {
   "version_files": ["VERSION", "package.json", "package-lock.json"],
   "test": [["sh", "scripts/test.sh"]],
-  "package": [],
-  "assets": []
+  "package": [["npm", "run", "package"]],
+  "assets": ["dist/*.vsix"]
 }

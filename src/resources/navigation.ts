@@ -1,10 +1,18 @@
 import { registerPlaceholderDecorations } from './placeholderDecorations';
 import { registerUsageProviders } from './usages';
 import { configuredBases, resourceConfiguration } from './paths';
-import { findResourceFiles } from './resources';
+import { findResourceFiles, poeOptions } from './resources';
+import { resourcePreview } from './preview';
 import { completionProvider } from './completionProvider';
 import * as vscode from 'vscode';
 import { filePathSegments, referenceAt, resolveJson, resolvePoe, resolveToolium, resolveYaml } from './resolver';
+
+const resourceAtCursorContext = 'tooliumCucumber.hasResourceAtCursor';
+
+/** Identify editors that support direct resource navigation. */
+function isResourceSource(document: vscode.TextDocument): boolean {
+  return ['python', 'gherkin', 'feature'].includes(document.languageId) || document.uri.path.endsWith('.feature');
+}
 
 /** Resolve the resource at the cursor against the current workspace documents. */
 export async function resolveResourceLinks(
@@ -49,11 +57,7 @@ export async function resolveResourceLinks(
       const text = resource.getText();
       const resolvedPath = (isPoe || isToolium) ? undefined : (isConf ? resolveJson : resolveYaml)(text, ref.path);
       const matches = isToolium ? resolveToolium(text, ref.value)
-        : isPoe ? resolvePoe(text, ref.value, {
-          searchType: config.get<'exact' | 'contains'>('poeditorSearchType', 'exact'),
-          keyField: config.get<string>('poeditorKeyField', 'reference'),
-          prefixes: config.get<string[]>('poeditorPrefixes', [])
-        }) : resolvedPath ? [resolvedPath] : [];
+        : isPoe ? resolvePoe(text, ref.value, poeOptions(config)) : resolvedPath ? [resolvedPath] : [];
       for (const resolved of matches) {
         const target = resource.positionAt(resolved.offset);
         const range = resource.getWordRangeAtPosition(target) ?? new vscode.Range(target, target);
@@ -84,11 +88,39 @@ export function registerResourceNavigation(context: vscode.ExtensionContext): vo
     { pattern: '**/*.feature' }
   ];
   registerPlaceholderDecorations(context, selector);
+  let hasResourceAtCursor: boolean | undefined;
+
+  /** Update context-menu visibility from the active cursor without reading resource files. */
+  function refreshResourceContext(): void {
+    const editor = vscode.window.activeTextEditor;
+    const position = editor?.selection.active;
+    const available = !!(editor && position && position.line < editor.document.lineCount
+      && isResourceSource(editor.document)
+      && vscode.workspace.getWorkspaceFolder(editor.document.uri)
+      && referenceAt(editor.document.lineAt(position.line).text, position.character));
+    if (available !== hasResourceAtCursor) {
+      hasResourceAtCursor = available;
+      void vscode.commands.executeCommand('setContext', resourceAtCursorContext, available);
+    }
+  }
+
   context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor(refreshResourceContext),
+    vscode.window.onDidChangeTextEditorSelection(({ textEditor }) => {
+      if (textEditor === vscode.window.activeTextEditor) {
+        refreshResourceContext();
+      }
+    }),
+    vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+      if (document === vscode.window.activeTextEditor?.document && contentChanges.length) {
+        refreshResourceContext();
+      }
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(refreshResourceContext),
     vscode.commands.registerCommand('toolium-cucumber.openResource', openResource),
     vscode.languages.registerHoverProvider(selector, {
-      /** Link to the direct command without reading any resource files during hover. */
-      provideHover(document, position) {
+      /** Preview a literal resource and retain the direct navigation link. */
+      async provideHover(document, position, token) {
         const ref = referenceAt(document.lineAt(position.line).text, position.character);
         if (!ref || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
         const request = JSON.stringify([{
@@ -100,12 +132,25 @@ export function registerResourceNavigation(context: vscode.ExtensionContext): vo
         const markdown = new vscode.MarkdownString(
           `[Open resource](command:toolium-cucumber.openResource?${args})`);
         markdown.isTrusted = { enabledCommands: ['toolium-cucumber.openResource'] };
-        return new vscode.Hover(markdown,
-          new vscode.Range(position.line, ref.start, position.line, ref.end));
+        const range = new vscode.Range(position.line, ref.start, position.line, ref.end);
+        if (ref.value.includes('<')) return new vscode.Hover(markdown, range);
+        try {
+          const values = await resourcePreview(document.uri, ref, token);
+          if (token.isCancellationRequested) return;
+          if (values.length) {
+            const preview = new vscode.MarkdownString();
+            preview.appendText(values.join('\n\n'));
+            return new vscode.Hover([preview, markdown], range);
+          }
+        } catch {
+          // A failed preview should still offer direct navigation.
+        }
+        return token.isCancellationRequested ? undefined : new vscode.Hover(markdown, range);
       }
     }),
     vscode.languages.registerCompletionItemProvider(selector, completionProvider, ':', '.')
   );
+  refreshResourceContext();
 }
 
 interface ResourceRequest {
@@ -117,10 +162,17 @@ interface ResourceRequest {
 }
 
 /** Open the selected resource or ask the user to choose among equivalent matches. */
-async function openResource(request?: ResourceRequest): Promise<void> {
+async function openResource(request?: ResourceRequest | vscode.Uri): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   let document: vscode.TextDocument;
   let position: vscode.Position;
+  if (request && typeof request === 'object' && 'fsPath' in request) {
+    // Editor menus may pass the clicked document URI instead of a hover request.
+    if (!editor || editor.document.uri.toString() !== request.toString()) {
+      return;
+    }
+    request = undefined;
+  }
   if (request !== undefined) {
     if (!request || typeof request.uri !== 'string' || typeof request.text !== 'string'
       || !Number.isInteger(request.line) || !Number.isInteger(request.character)
@@ -138,8 +190,7 @@ async function openResource(request?: ResourceRequest): Promise<void> {
     document = editor.document;
     position = editor.selection.active;
   }
-  if (!['python', 'gherkin', 'feature'].includes(document.languageId)
-    && !document.uri.path.endsWith('.feature')) return;
+  if (!isResourceSource(document)) return;
   if (!referenceAt(document.lineAt(position.line).text, position.character)) {
     void vscode.window.showInformationMessage('Place the cursor inside a Toolium resource placeholder.');
     return;

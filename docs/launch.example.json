@@ -1,0 +1,124 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Toolium Cucumber: Scenario at Cursor",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.scenarioTarget}",
+        "--format",
+        "toolium_cucumber_results:ResultsFormatter",
+        "--outfile",
+        "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+        "--format",
+        "pretty"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
+    },
+    {
+      "name": "Toolium Cucumber: Active Feature",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.featurePath}",
+        "--format",
+        "toolium_cucumber_results:ResultsFormatter",
+        "--outfile",
+        "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+        "--format",
+        "pretty"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
+    },
+    {
+      "name": "Toolium Cucumber: Select Directory",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.featureDirectory}",
+        "--format",
+        "toolium_cucumber_results:ResultsFormatter",
+        "--outfile",
+        "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+        "--format",
+        "pretty"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
+    },
+    {
+      "name": "Toolium Cucumber: Scenario by Jira ID",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.featurePath}",
+        "-t",
+        "${command:toolium-cucumber.scenarioJiraTag}",
+        "--format",
+        "toolium_cucumber_results:ResultsFormatter",
+        "--outfile",
+        "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+        "--format",
+        "pretty"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
+    },
+    {
+      "name": "Toolium Cucumber: By Jira ID in Directory",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}/acceptance",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}:${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "args": [
+        "${command:toolium-cucumber.featureDirectory}",
+        "-t",
+        "${command:toolium-cucumber.scenarioJiraTag}",
+        "--format",
+        "toolium_cucumber_results:ResultsFormatter",
+        "--outfile",
+        "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+        "--format",
+        "pretty"
+      ],
+      "stopOnEntry": false,
+      "justMyCode": false
+    }
+  ]
+}

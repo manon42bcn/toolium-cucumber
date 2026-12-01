@@ -105,7 +105,11 @@ async function testFeatureDiagnostics(workspace) {
   ].join('\n'));
   const feature = await write(workspace, 'diagnostics/features/figures.feature', [
     'Feature: Draw figures',
+    '  Figures are available in different shapes.',
+    '  # Given an invalid feature comment',
     '  Scenario Outline: Record a figure',
+    '    The shape is selected from the examples.',
+    '    # Given an invalid scenario comment',
     '    Given I record a <figure>',
     '    And I use <ink>',
     '    Examples:',
@@ -118,6 +122,7 @@ async function testFeatureDiagnostics(workspace) {
   const before = await waitForDiagnostics(feature, (entries) =>
     entries.some(({ code }) => code === 'undefined-step') && entries.some(({ code }) => code === 'missing-examples-columns'));
   const warning = before.find(({ code }) => code === 'undefined-step');
+  assert.equal(before.length, 2);
   assert.match(warning.message, /square/);
   assert.equal(document.getText(warning.range), 'Given I record a <figure>');
   assert.match(before.find(({ code }) => code === 'missing-examples-columns').message, /<ink>/);
@@ -132,21 +137,48 @@ async function testFeatureDiagnostics(workspace) {
   await waitForDiagnostics(feature, (entries) =>
     entries.length === 1 && entries[0].code === 'missing-examples-columns');
 
-  await write(workspace, 'diagnostics/features/steps/custom.py', [
+  const custom = await write(workspace, 'diagnostics/features/steps/custom.py', [
     'from behave import step',
     '@step("I choose {value:CustomType}")',
     'def choose(context, value): pass'
   ].join('\n'));
-  const partial = await waitForDiagnostics(feature, (entries) =>
-    entries.some(({ message }) => message.includes('Step validation is incomplete')));
-  assert.ok(!partial.some(({ code }) => code === 'undefined-step'));
+  const partial = await waitForDiagnostics(custom, (entries) =>
+    entries.some(({ code }) => code === 'incomplete-step-index'));
+  assert.deepEqual(vscode.languages.getDiagnostics(feature).map(({ code }) => code), ['missing-examples-columns']);
   const coverage = partial.find(({ code }) => code === 'incomplete-step-index');
   assert.match(coverage.message, /Unsupported parse pattern/);
-  assert.match(coverage.relatedInformation[0].location.uri.path, /\/steps\/custom\.py$/);
-  assert.equal(coverage.relatedInformation[0].location.range.start.line, 1);
+  assert.equal(coverage.range.start.line, 1);
+  await write(workspace, 'diagnostics/features/steps/custom.py', '# Use the default matcher.\n');
+  await waitForDiagnostics(custom, (entries) => !entries.some(({ code }) => code === 'incomplete-step-index'));
 }
 
-/** Verify resource completion, direct navigation, and references with unsaved resource edits. */
+/** Keep parser and step diagnostics away from comments and descriptive text. */
+async function testFeatureComments(workspace) {
+  const uri = await write(workspace, 'diagnostics/comments.feature', [
+    'Feature: Describe figures',
+    '  Drawings are kept in a notebook.',
+    '  @unfinished',
+    '  # The scenario for this tag has not been written.'
+  ].join('\n'));
+  const document = await vscode.workspace.openTextDocument(uri);
+  await vscode.window.showTextDocument(document);
+  let entries = await waitForDiagnostics(uri, (items) => items.some(({ message }) => message.includes('unexpected end of file')));
+  assert.deepEqual(entries.map(({ range }) => range.start.line), [2]);
+
+  const docString = await write(workspace, 'diagnostics/doc-string.feature', [
+    'Feature: Describe figures',
+    '  Scenario: Write a note',
+    '    Given a note',
+    '      """',
+    '      Narrative text inside the note.',
+    '      # The note includes a line starting with a hash.'
+  ].join('\n') + '\n');
+  await vscode.workspace.openTextDocument(docString);
+  entries = await waitForDiagnostics(docString, (items) => items.some(({ message }) => message.includes('unexpected end of file')));
+  assert.deepEqual(entries.map(({ range }) => range.start.line), [3]);
+}
+
+/** Verify resource preview, completion, navigation, and references with unsaved edits. */
 async function testResourceNavigation(workspace) {
   const resource = await write(workspace, 'acceptance/resources/language/observatory.yaml', [
     'observatory:',
@@ -176,7 +208,9 @@ async function testResourceNavigation(workspace) {
   await vscode.window.showTextDocument(sourceDocument, { selection: new vscode.Range(position, position) });
   const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', source, position);
   assert.ok(hover.flatMap(({ contents }) => contents).some(({ value }) => value.includes('command:toolium-cucumber.openResource')));
-  await vscode.commands.executeCommand('toolium-cucumber.openResource');
+  const hoverText = hover.flatMap(({ contents }) => contents).map(({ value }) => value).join('\n');
+  assert.match(hoverText, /Welcome.*observatory/);
+  await vscode.commands.executeCommand('toolium-cucumber.openResource', source);
   assert.equal(vscode.window.activeTextEditor.document.uri.toString(), resource.toString());
   assert.equal(vscode.window.activeTextEditor.selection.start.line, 2);
 
@@ -188,9 +222,9 @@ async function testResourceNavigation(workspace) {
 /** Verify the Jira summary quick fix updates only the feature-level tag. */
 async function testJiraSummary(workspace) {
   const uri = await write(workspace, 'jira/figures.feature', [
-    '@US.ORBIT-4:ORBIT-8 @smoke',
+    '@US.ORBIT-4:ORBIT-8:orbit-4 @smoke',
     'Feature: Draw figures',
-    '  @jira.ac.ORBIT-4#AC1 @jira.ac.ORBIT-7#AC1,AC2',
+    '  @jira.ac.ORBIT-4#AC1 @jira.ac.ORBIT-4#AC2 @jira.ac.ORBIT-7#AC1,AC2',
     '  Scenario: Record a figure',
     '    Given a circle'
   ].join('\n'));
@@ -198,7 +232,8 @@ async function testJiraSummary(workspace) {
   await vscode.window.showTextDocument(document);
   const entries = await waitForDiagnostics(uri, (items) => items.some(({ code }) => code === 'missing-jira-stories'));
   const diagnostic = entries.find(({ code }) => code === 'missing-jira-stories');
-  assert.equal(document.getText(diagnostic.range), '@US.ORBIT-4:ORBIT-8');
+  assert.equal(document.getText(diagnostic.range), '@US.ORBIT-4:ORBIT-8:orbit-4');
+  assert.match(diagnostic.message, /duplicate Jira IDs: ORBIT-4/);
   const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', uri, diagnostic.range, 'quickfix');
   const action = actions.find(({ title }) => title === 'Update feature @US tag');
   assert.ok(action?.edit);
@@ -211,8 +246,8 @@ async function testJiraSummary(workspace) {
 
 /** Verify that the Jira search opens the exact Examples cell from unsaved text. */
 async function testJiraBugSearch(workspace) {
-  await vscode.workspace.getConfiguration('tooliumCucumber.jira', workspace)
-    .update('bugPrefixes', ['TOOLIUM'], vscode.ConfigurationTarget.Workspace);
+  const config = vscode.workspace.getConfiguration('tooliumCucumber.jira', workspace);
+  await config.update('bugPrefixes', ['TOOLIUM'], vscode.ConfigurationTarget.Workspace);
   const uri = await write(workspace, 'jira/bugs.feature', [
     'Feature: Track an observation',
     '  @jira.link.detects.TOOLIUM-42:<bug_id>',
@@ -226,6 +261,8 @@ async function testJiraBugSearch(workspace) {
   const editor = await vscode.window.showTextDocument(document);
   await vscode.commands.executeCommand('toolium-cucumber.findJiraBugReferences', 'TOOLIUM-42');
   assert.equal(document.getText(editor.selection), 'TOOLIUM-42');
+  await config.update('bugPrefixes', ['ORBIT'], vscode.ConfigurationTarget.Workspace);
+  await config.update('issuePrefixes', ['TOOLIUM'], vscode.ConfigurationTarget.Workspace);
   assert.ok(await editor.edit((edit) => edit.replace(new vscode.Range(6, 8, 6, 19), 'TOOLIUM-123')));
   assert.ok(document.isDirty);
   await vscode.commands.executeCommand('toolium-cucumber.findJiraBugReferences', 'toolium-123');
@@ -307,12 +344,94 @@ async function testFeatureWriting(workspace) {
   assert.equal(localizedDocument.lineAt(3).text, '\t');
 }
 
+/** Check the scenario and feature launch variables against a synthetic feature. */
+async function testScenarioLaunchSelection(workspace) {
+  const uri = await write(workspace, 'launch/sky observatory.feature', [
+    'Feature: Observatory',
+    '  Background:',
+    '    Given an open dome',
+    '  Rule: Calibrate the telescope',
+    '    Scenario: Record an image (manual)',
+    '      Given an exposed plate',
+    '    Scenario Outline: Adjust the lens',
+    '      Given a lens at <angle>',
+    '      Examples:',
+    '        | angle |',
+    '        | 15    |',
+    '    Scenario: Record an image (manual)',
+    '      Given a fresh plate'
+  ].join('\n'));
+  const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+  const command = 'toolium-cucumber.scenarioName';
+  const targetCommand = 'toolium-cucumber.scenarioTarget';
+  for (const [line, title, header] of [
+    [4, 'Record an image (manual)', 5], [5, 'Record an image (manual)', 5],
+    [6, 'Adjust the lens', 7], [7, 'Adjust the lens', 7], [10, 'Adjust the lens', 7],
+    [12, 'Record an image (manual)', 12]
+  ]) {
+    editor.selection = new vscode.Selection(line, 0, line, 0);
+    assert.equal(await vscode.commands.executeCommand(command), title);
+    assert.equal(await vscode.commands.executeCommand(targetCommand), `${uri.fsPath}:${header}`);
+  }
+  for (const line of [0, 2, 3]) {
+    editor.selection = new vscode.Selection(line, 0, line, 0);
+    await assert.rejects(async () => vscode.commands.executeCommand(command), /Place the cursor/);
+    await assert.rejects(async () => vscode.commands.executeCommand(targetCommand), /Place the cursor/);
+    assert.equal(await vscode.commands.executeCommand('toolium-cucumber.featurePath'), editor.document.uri.fsPath);
+  }
+  const lenses = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', uri, 10);
+  assert.ok(!lenses.some(({ command }) => command?.command === 'toolium-cucumber.launchScenario'));
+  const python = await write(workspace, 'launch/observatory.py', 'name = "Observatory"\n');
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(python));
+  await assert.rejects(async () => vscode.commands.executeCommand('toolium-cucumber.featurePath'), /Open a feature file/);
+  const jira = await write(workspace, 'launch/jira.feature', [
+    'Feature: Select a chart',
+    '  @jira.ORBIT-12 @smoke',
+    '  Scenario: Open a chart',
+    '    Given a telescope'
+  ].join('\n'));
+  const jiraEditor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(jira));
+  const jiraCommand = 'toolium-cucumber.scenarioJiraTag';
+  jiraEditor.selection = new vscode.Selection(1, 10, 1, 10);
+  assert.equal(await vscode.commands.executeCommand(jiraCommand), '@jira.ORBIT-12');
+  jiraEditor.selection = new vscode.Selection(1, 8, 1, 16);
+  assert.equal(await vscode.commands.executeCommand(jiraCommand), '@jira.ORBIT-12');
+  jiraEditor.selection = new vscode.Selection(1, 17, 1, 23);
+  await assert.rejects(async () => vscode.commands.executeCommand(jiraCommand), /Select a complete Jira issue ID/);
+  await vscode.window.showTextDocument(editor.document);
+}
+
+/** Verify that a saved Behave report opens beside the current feature. */
+async function testScenarioResultsView(workspace) {
+  const editorColumn = vscode.window.activeTextEditor.viewColumn;
+  const report = await write(workspace, 'launch/results.jsonl',
+    '{"event":"runStarted","version":1}\n{"event":"runFinished"}\n');
+  await vscode.commands.executeCommand('toolium-cucumber.showScenarioResults', report);
+  // The tab group update arrives asynchronously from the workbench.
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const resultsGroup = vscode.window.tabGroups.all.find((group) =>
+      group.tabs.some((tab) => tab.label === 'Scenario Results' && tab.input instanceof vscode.TabInputWebview));
+    if (resultsGroup) {
+      assert.notEqual(resultsGroup.viewColumn, editorColumn);
+      return;
+    }
+    await delay(50);
+  }
+  assert.fail('The Scenario Results tab did not open.');
+}
+
 /** Report the test outcome to the launcher, including when VS Code starts asynchronously. */
 exports.run = async function () {
   const workspace = vscode.workspace.workspaceFolders[0].uri;
   try {
+    const formatterPath = await vscode.commands.executeCommand('toolium-cucumber.behaveFormatterPath');
+    const formatter = vscode.Uri.joinPath(vscode.Uri.file(formatterPath), 'toolium_cucumber_results.py');
+    assert.equal((await vscode.workspace.fs.stat(formatter)).type, vscode.FileType.File);
+    await testScenarioLaunchSelection(workspace);
+    await testScenarioResultsView(workspace);
     await testPythonCompletion(workspace);
     await testFeatureDiagnostics(workspace);
+    await testFeatureComments(workspace);
     await testResourceNavigation(workspace);
     await testJiraSummary(workspace);
     await testJiraBugSearch(workspace);

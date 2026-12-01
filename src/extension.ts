@@ -2,13 +2,16 @@ import * as vscode from 'vscode';
 import { access } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
-  actionStepQuery, actionSteps, FeatureSection, featureSections, featureSteps, jiraStoryCleanup, jiraStorySummary, parseFeature,
-  snippetStepQueries, stepCompletionContext, stepQueries, StepQuery
+  actionStepQuery, actionSteps, FeatureSection, featureSections, featureSteps, isScenarioSection, jiraStoryCleanup, jiraStorySummary, parseFeature,
+  scenarioAtLine, snippetStepQueries, stepCompletionContext, stepQueries, StepQuery
 } from './feature';
-import { PythonLiteral, StepDefinition, StepIndex, StepSuggestion, stepScaffold } from './step-index';
+import { PythonLiteral, StepCoverageIssue, StepDefinition, StepIndex, StepSuggestion, stepScaffold } from './step-index';
 import { registerResourceNavigation } from './resources/navigation';
-import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, openJiraIssueUrl } from './jira-bugs';
+import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { formatFeature } from './feature-format';
+import { registerScenarioResultsView } from './scenario-results-view';
+import { pickLaunchDirectory } from './launch-directory';
+import { registerScenarioTesting } from './scenario-testing';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -17,12 +20,12 @@ const jiraStorySummaryCode = 'missing-jira-stories';
 const createStepCommand = 'toolium-cucumber.createStepDefinition';
 const integratedBrowserCommand = 'workbench.action.browser.open';
 
-/** Open a URL only when the current VS Code host exposes the integrated browser. */
+/** Open a URL beside the active editor when the host exposes the integrated browser. */
 async function openIntegratedBrowser(url: string): Promise<boolean> {
   if (!(await vscode.commands.getCommands(true)).includes(integratedBrowserCommand)) {
     return false;
   }
-  await vscode.commands.executeCommand(integratedBrowserCommand, url);
+  await vscode.commands.executeCommand(integratedBrowserCommand, { url, openToSide: true });
   return true;
 }
 
@@ -83,11 +86,12 @@ function stepDocumentation(workspace: string, definition: StepDefinition): vscod
   return content;
 }
 
-/** Escape inserted content for an ordinary Python literal, leaving raw literals unchanged. */
+/** Escape inserted text for the target Python literal and protect braces in f-strings. */
 function escapeStepInsertion(text: string, literal?: PythonLiteral): string {
-  return literal && !literal.raw
+  const escaped = literal && !literal.raw
     ? text.replaceAll('\\', '\\\\').replaceAll(literal.quote, '\\' + literal.quote)
     : text;
+  return literal?.formatted ? escaped.replaceAll('{', '{{').replaceAll('}', '}}') : escaped;
 }
 
 /** Build a snippet that keeps repeated named parameters synchronized. */
@@ -116,7 +120,9 @@ function completionSnippet(suggestion: StepSuggestion, separator: string, litera
 /** Register Gherkin providers, commands, and document lifecycle handlers. */
 export function activate(context: vscode.ExtensionContext): void {
   registerResourceNavigation(context);
+  registerScenarioResultsView(context);
   const diagnostics = vscode.languages.createDiagnosticCollection(language);
+  const stepCoverageDiagnostics = vscode.languages.createDiagnosticCollection('toolium-cucumber-step-index');
   const stepIndex = new StepIndex(context.extensionPath);
   const cache = new WeakMap<vscode.TextDocument, {
     version: number;
@@ -127,6 +133,56 @@ export function activate(context: vscode.ExtensionContext): void {
   const pending = new Map<vscode.TextDocument, ReturnType<typeof setTimeout>>();
   const validationRuns = new WeakMap<vscode.TextDocument, symbol>();
   const missingSteps = new WeakMap<vscode.TextDocument, Map<number, StepQuery[]>>();
+  const coverageByFeature = new Map<vscode.TextDocument, readonly StepCoverageIssue[]>();
+
+  /** Publish coverage issues on their Python sources, once per issue across open features. */
+  function updateStepCoverage(document: vscode.TextDocument, issues: readonly StepCoverageIssue[] = []): void {
+    const previous = coverageByFeature.get(document) ?? [];
+    if (issues.length) {
+      coverageByFeature.set(document, issues);
+    } else {
+      coverageByFeature.delete(document);
+    }
+
+    // A shared Python file can affect several open features. Keep its diagnostic until
+    // every feature that reported it has refreshed or closed.
+    const affected = new Map<string, vscode.Uri>();
+    for (const { path } of [...previous, ...issues]) {
+      const uri = vscode.Uri.file(path);
+      affected.set(uri.toString(), uri);
+    }
+    const pending = new Map<string, Map<string, vscode.Diagnostic>>();
+    for (const coverage of coverageByFeature.values()) {
+      for (const issue of coverage) {
+        const key = vscode.Uri.file(issue.path).toString();
+        if (!affected.has(key)) {
+          continue;
+        }
+        const entries = pending.get(key) ?? new Map<string, vscode.Diagnostic>();
+        const issueKey = JSON.stringify([issue.line, issue.code, issue.message]);
+        if (!entries.has(issueKey)) {
+          const position = new vscode.Position(issue.line, 0);
+          const diagnostic = new vscode.Diagnostic(
+            new vscode.Range(position, position),
+            `Step validation is incomplete. ${issue.message}`,
+            vscode.DiagnosticSeverity.Information
+          );
+          diagnostic.source = 'Toolium Cucumber';
+          diagnostic.code = 'incomplete-step-index';
+          entries.set(issueKey, diagnostic);
+          pending.set(key, entries);
+        }
+      }
+    }
+    for (const [key, uri] of affected) {
+      const entries = pending.get(key);
+      if (entries) {
+        stepCoverageDiagnostics.set(uri, [...entries.values()]);
+      } else {
+        stepCoverageDiagnostics.delete(uri);
+      }
+    }
+  }
 
   /** Reuse the analysis for the current document version across editor providers. */
   function analyze(document: vscode.TextDocument) {
@@ -142,6 +198,119 @@ export function activate(context: vscode.ExtensionContext): void {
     const result = { version: document.version, parsed, sections, allSections: flattenSections(sections) };
     cache.set(document, result);
     return result;
+  }
+
+  /** Resolve the active file-backed feature or stop the launch before Behave can run. */
+  function activeFeatureForLaunch() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== language || editor.document.uri.scheme !== 'file') {
+      throw new Error('Open a feature file to run Behave.');
+    }
+    const { parsed, sections, allSections } = analyze(editor.document);
+    const feature = parsed.document?.feature;
+    if (!feature) {
+      throw new Error('Use a valid feature file to run Behave.');
+    }
+    return { editor, feature, sections, allSections };
+  }
+
+  /** Supply the full active feature path as the only target selector in launch.json. */
+  function featurePath(): string {
+    return activeFeatureForLaunch().editor.document.uri.fsPath;
+  }
+
+  /** Supply a directory selected for the workspace folder containing the active feature. */
+  async function featureDirectory(): Promise<string> {
+    const { editor } = activeFeatureForLaunch();
+    const { uri } = editor.document;
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (folder?.uri.scheme !== 'file') {
+      throw new Error('Open the feature in a file-based workspace to select a Behave directory.');
+    }
+    return pickLaunchDirectory(uri, folder.uri);
+  }
+
+  /** Supply the current scenario title to launch.json, or stop launch when there is no target. */
+  function scenarioName(): string {
+    const { editor, feature, sections } = activeFeatureForLaunch();
+    const scenario = scenarioAtLine(sections, feature.language, editor.selection.active.line);
+    if (!scenario?.name.trim()) {
+      throw new Error('Place the cursor on a named scenario or scenario outline.');
+    }
+    return scenario.name;
+  }
+
+  /** Resolve the owning scenario header against the same saved text Behave will read. */
+  function scenarioLocation(document: vscode.TextDocument, line: number): string {
+    if (document.isDirty) {
+      throw new Error('Save the feature before running a scenario by line.');
+    }
+    const { parsed, sections } = analyze(document);
+    const feature = parsed.document?.feature;
+    const scenario = feature && scenarioAtLine(sections, feature.language, line);
+    if (!scenario) {
+      throw new Error('Place the cursor on a scenario or scenario outline.');
+    }
+    // Behave uses the header's one-based line to select all rows of an outline.
+    return `${document.uri.fsPath}:${scenario.line + 1}`;
+  }
+
+  /** Supply a single Behave location argument to the active F5 configuration. */
+  function scenarioTarget(): string {
+    const { editor } = activeFeatureForLaunch();
+    return scenarioLocation(editor.document, editor.selection.active.line);
+  }
+
+  /** Reuse the feature analysis to identify the feature and scenario gutter controls. */
+  function testingHeaders(document: vscode.TextDocument) {
+    const { parsed, allSections } = analyze(document);
+    const feature = parsed.document?.feature;
+    if (!feature) return;
+    return {
+      feature: { name: feature.name, line: feature.location.line - 1 },
+      scenarios: allSections.filter((section) => isScenarioSection(section, feature.language))
+    };
+  }
+
+  /** Supply a literal Jira tag filter for the active feature, prompting if no ID is selected. */
+  async function scenarioJiraTag(): Promise<string> {
+    const { editor, allSections } = activeFeatureForLaunch();
+    const { document, selection } = editor;
+    const { line, character } = selection.active;
+    if (selection.isEmpty) {
+      for (const section of allSections) {
+        const tag = section.tags.find(({ line: tagLine, column, name }) =>
+          tagLine === line && character >= column && character < column + name.length);
+        const filter = tag?.name.startsWith('@jira.') ? jiraScenarioTag(tag.name) : undefined;
+        if (filter) return filter;
+      }
+    } else {
+      const filter = jiraScenarioTag(document.getText(selection));
+      if (filter) return filter;
+      throw new Error('Select a complete Jira issue ID or an @jira. execution tag.');
+    }
+
+    const value = await vscode.window.showInputBox({
+      prompt: 'Enter the Jira issue ID for this feature',
+      placeHolder: 'TOOLIUM-123',
+      /** Validate the input before VS Code passes it to Behave. */
+      validateInput(value) {
+        return jiraScenarioTag(value) ? undefined : 'Enter a complete Jira issue ID or an @jira. execution tag.';
+      }
+    });
+    const filter = value === undefined ? undefined : jiraScenarioTag(value);
+    if (!filter) {
+      throw new Error('Jira scenario selection was cancelled.');
+    }
+    if (vscode.window.activeTextEditor?.document !== document) {
+      throw new Error('The active feature changed. Start the Behave launch again.');
+    }
+    return filter;
+  }
+
+  /** Supply the packaged formatter's import directory to a launch configuration. */
+  function behaveFormatterPath(): string {
+    return context.asAbsolutePath('python');
   }
 
   /** Cancel any diagnostic update queued for this document. */
@@ -163,11 +332,29 @@ export function activate(context: vscode.ExtensionContext): void {
       pending.delete(document);
       const { parsed, allSections } = analyze(document);
       const issues = [...parsed.issues, ...allSections.flatMap((section) => section.tagIssues)];
-      const syntax = issues.map((issue) => {
-        // A parser error at EOF can point to the line after the actual document.
+      const syntax = issues.flatMap((issue) => {
+        let line = Math.max(0, Math.min(issue.line, document.lineCount - 1));
+        // EOF errors refer to an unfinished construct, even when the last lines are comments.
+        if (issue.message.startsWith('unexpected end of file')) {
+          if (issue.message.includes('#DocStringSeparator')) {
+            for (let candidate = line; candidate >= 0; candidate--) {
+              if (/^\s*(?:"""|```)/.test(document.lineAt(candidate).text)) {
+                line = candidate;
+                break;
+              }
+            }
+          }
+          while (line > 0 && /^\s*(?:#.*)?$/.test(document.lineAt(line).text)) {
+            line--;
+          }
+        }
+        const text = document.lineAt(line).text;
+        if (/^\s*#/.test(text) && !/^\s*#\s*language\s*:/.test(text)) {
+          return [];
+        }
         const start = document.validatePosition(new vscode.Position(
-          Math.max(0, Math.min(issue.line, document.lineCount - 1)),
-          Math.max(0, issue.column)
+          line,
+          line === issue.line ? Math.max(0, issue.column) : document.lineAt(line).firstNonWhitespaceCharacterIndex
         ));
         const end = issue.length === undefined
           ? document.lineAt(start.line).range.end
@@ -175,16 +362,20 @@ export function activate(context: vscode.ExtensionContext): void {
         const range = new vscode.Range(start, end);
         const diagnostic = new vscode.Diagnostic(range, issue.message, vscode.DiagnosticSeverity.Error);
         diagnostic.source = 'Gherkin';
-        return diagnostic;
+        return [diagnostic];
       });
       const feature = parsed.document?.feature;
       if (feature) {
         const summary = jiraStorySummary(feature);
         if (summary) {
-          const start = new vscode.Position(summary.line, summary.column);
-          const end = summary.length ? start.translate(0, summary.length) : document.lineAt(summary.line).range.end;
+          const first = summary.edits[0];
+          const start = new vscode.Position(first.line, first.column);
+          const end = first.length ? start.translate(0, first.length) : document.lineAt(first.line).range.end;
+          const messages = [];
+          if (summary.missing.length) messages.push(`Feature @US tag is missing: ${summary.missing.join(', ')}.`);
+          if (summary.duplicates.length) messages.push(`Feature @US tag has duplicate Jira IDs: ${summary.duplicates.join(', ')}.`);
           const diagnostic = new vscode.Diagnostic(
-            new vscode.Range(start, end), `Feature @US tag is missing: ${summary.missing.join(', ')}.`,
+            new vscode.Range(start, end), messages.join(' '),
             vscode.DiagnosticSeverity.Warning
           );
           diagnostic.source = 'Toolium Cucumber';
@@ -202,9 +393,10 @@ export function activate(context: vscode.ExtensionContext): void {
         });
         const base = [...syntax, ...outline];
         diagnostics.set(document.uri, base);
-        void validateStepDefinitions(document, steps, base, run, feature.location.line - 1);
+        void validateStepDefinitions(document, steps, base, run);
       } else {
         diagnostics.set(document.uri, syntax);
+        updateStepCoverage(document);
       }
     }, diagnosticDelay));
   }
@@ -214,12 +406,12 @@ export function activate(context: vscode.ExtensionContext): void {
     document: vscode.TextDocument,
     steps: ReturnType<typeof featureSteps>,
     base: vscode.Diagnostic[],
-    run: symbol,
-    featureLine: number
+    run: symbol
   ): Promise<void> {
     const workspace = assistanceWorkspace(document);
     const queries = steps.flatMap((step) => step.checkable ? step.queries.map((query) => ({ step, query })) : []);
     if (!workspace || !queries.length) {
+      updateStepCoverage(document);
       return;
     }
     const { configuredInterpreter, importPaths } = stepSettings(document, workspace);
@@ -236,25 +428,10 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       if (result.status === 'incomplete') {
-        const first = result.issues[0];
-        const origin = vscode.workspace.asRelativePath(vscode.Uri.file(first.path));
-        const remaining = result.issueCount > 1 ? ` (${result.issueCount - 1} more)` : '';
-        const diagnostic = new vscode.Diagnostic(
-          document.lineAt(featureLine).range,
-          `Step validation is incomplete. ${first.message} ${origin}:${first.line + 1}${remaining}`,
-          vscode.DiagnosticSeverity.Information
-        );
-        diagnostic.source = 'Toolium Cucumber';
-        diagnostic.code = 'incomplete-step-index';
-        diagnostic.relatedInformation = result.issues.map((issue) => {
-          const position = new vscode.Position(issue.line, 0);
-          return new vscode.DiagnosticRelatedInformation(
-            new vscode.Location(vscode.Uri.file(issue.path), new vscode.Range(position, position)), issue.message
-          );
-        });
-        diagnostics.set(document.uri, [...base, diagnostic]);
+        updateStepCoverage(document, result.issues);
         return;
       }
+      updateStepCoverage(document);
       if (result.status !== 'complete') {
         return;
       }
@@ -286,6 +463,9 @@ export function activate(context: vscode.ExtensionContext): void {
       diagnostics.set(document.uri, [...base, ...unresolved]);
     } catch {
       // Syntax and outline diagnostics remain available without a working interpreter.
+      if (validationRuns.get(document) === run) {
+        updateStepCoverage(document);
+      }
     }
   }
 
@@ -374,7 +554,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     const corrections = jiraStoryCleanup(feature);
     if (!corrections.length) {
-      vscode.window.setStatusBarMessage('No unreferenced Jira stories in the feature @US tag.', 3000);
+      vscode.window.setStatusBarMessage('No unreferenced or duplicate Jira stories in the feature @US tag.', 3000);
       return;
     }
     await editor.edit((edit) => {
@@ -383,6 +563,29 @@ export function activate(context: vscode.ExtensionContext): void {
         edit.replace(new vscode.Range(start, start.translate(0, correction.length)), correction.text);
       }
     });
+  }
+
+  /** Resolve the issue under the cursor or in the current selection. */
+  function jiraUrlAtSelection(editor: vscode.TextEditor, template: string): string | undefined {
+    const { document, selection } = editor;
+    const range = selection.isEmpty
+      ? document.getWordRangeAtPosition(selection.active, /[A-Za-z0-9_]+-[A-Za-z0-9_-]+/)
+      : selection;
+    return range ? jiraIssueUrl(template, document.getText(range)) : undefined;
+  }
+
+  let hasJiraIssueAtCursor: boolean | undefined;
+
+  /** Show the context menu action when the current selection resolves to a Jira URL. */
+  function refreshJiraIssueContext(): void {
+    const editor = vscode.window.activeTextEditor;
+    const available = !!editor && !!jiraUrlAtSelection(editor, vscode.workspace
+      .getConfiguration('tooliumCucumber.jira', editor.document.uri)
+      .get<string>('issueUrlTemplate', ''));
+    if (available !== hasJiraIssueAtCursor) {
+      hasJiraIssueAtCursor = available;
+      void vscode.commands.executeCommand('setContext', 'tooliumCucumber.hasJiraIssueAtCursor', available);
+    }
   }
 
   /** Open the Jira issue at the cursor or prompt for its full ID. */
@@ -395,16 +598,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
 
-    let url: string | undefined;
-    if (editor) {
-      const { document, selection } = editor;
-      const range = selection.isEmpty
-        ? document.getWordRangeAtPosition(selection.active, /[A-Za-z0-9_]+-[A-Za-z0-9_-]+/)
-        : selection;
-      if (range) {
-        url = jiraIssueUrl(template, document.getText(range));
-      }
-    }
+    let url = editor ? jiraUrlAtSelection(editor, template) : undefined;
     if (!url) {
       const value = await vscode.window.showInputBox({
         prompt: 'Enter the full Jira issue ID',
@@ -434,14 +628,17 @@ export function activate(context: vscode.ExtensionContext): void {
 
   /** Search configured workspace folders for an exact bug ID and open the selected occurrence. */
   async function searchJiraBugReferences(value?: string): Promise<void> {
-    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
-      folder,
-      prefixes: jiraBugPrefixes(vscode.workspace.getConfiguration('tooliumCucumber.jira', folder.uri)
-        .get<string[]>('bugPrefixes', []))
-    })).filter(({ prefixes }) => prefixes.size);
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => {
+      const config = vscode.workspace.getConfiguration('tooliumCucumber.jira', folder.uri);
+      const setting = config.inspect<string[]>('issuePrefixes');
+      // An explicitly empty list disables the search even when the legacy key is still present.
+      const values = setting?.workspaceFolderValue ?? setting?.workspaceValue ?? setting?.globalValue
+        ?? config.get<string[]>('bugPrefixes', []);
+      return { folder, prefixes: jiraBugPrefixes(values) };
+    }).filter(({ prefixes }) => prefixes.size);
     const prefixes = new Set(folders.flatMap((entry) => [...entry.prefixes]));
     if (!prefixes.size) {
-      await vscode.window.showInformationMessage('Configure tooliumCucumber.jira.bugPrefixes in a workspace folder to find Jira bug references.');
+      await vscode.window.showInformationMessage('Configure tooliumCucumber.jira.issuePrefixes to find Jira bug references.');
       return;
     }
     const input = typeof value === 'string' ? value : await vscode.window.showInputBox({
@@ -540,13 +737,15 @@ export function activate(context: vscode.ExtensionContext): void {
         const action = new vscode.CodeAction('Update feature @US tag', vscode.CodeActionKind.QuickFix);
         action.diagnostics = [diagnostic];
         const edit = new vscode.WorkspaceEdit();
-        if (summary.length) {
-          const start = new vscode.Position(summary.line, summary.column);
-          edit.replace(document.uri, new vscode.Range(start, start.translate(0, summary.length)), summary.text);
-        } else {
-          const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-          const indentation = document.lineAt(summary.line).text.slice(0, summary.column);
-          edit.insert(document.uri, new vscode.Position(summary.line, 0), indentation + summary.text + newline);
+        for (const { line, column, length, text } of summary.edits) {
+          if (length) {
+            const start = new vscode.Position(line, column);
+            edit.replace(document.uri, new vscode.Range(start, start.translate(0, length)), text);
+          } else {
+            const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+            const indentation = document.lineAt(line).text.slice(0, column);
+            edit.insert(document.uri, new vscode.Position(line, 0), indentation + text + newline);
+          }
         }
         action.edit = edit;
         return [action];
@@ -824,7 +1023,7 @@ export function activate(context: vscode.ExtensionContext): void {
           line,
           column: Array.from(document.lineAt(line).text.slice(0, character)).length
         });
-        queries = snippet ? snippetStepQueries(snippet.text, snippet.line) : [];
+        queries = snippet && !snippet.completion?.formatted ? snippetStepQueries(snippet.text, snippet.line) : [];
         if (!queries.length || !snippet) {
           await vscode.window.showInformationMessage('Place the cursor on a step inside a literal execute_steps call.');
           return;
@@ -898,13 +1097,23 @@ export function activate(context: vscode.ExtensionContext): void {
   const pythonFiles = vscode.workspace.createFileSystemWatcher('**/{steps,*.py}');
   context.subscriptions.push(
     diagnostics,
+    stepCoverageDiagnostics,
     stepIndex,
     pythonFiles,
     pythonFiles.onDidCreate(validateOpenFeatures),
     pythonFiles.onDidChange(validateOpenFeatures),
     pythonFiles.onDidDelete(validateOpenFeatures),
     vscode.workspace.onDidGrantWorkspaceTrust(validateOpenFeatures),
+    vscode.window.onDidChangeActiveTextEditor(refreshJiraIssueContext),
+    vscode.window.onDidChangeTextEditorSelection(({ textEditor }) => {
+      if (textEditor === vscode.window.activeTextEditor) {
+        refreshJiraIssueContext();
+      }
+    }),
     vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('tooliumCucumber.jira.issueUrlTemplate')) {
+        refreshJiraIssueContext();
+      }
       if (event.affectsConfiguration('tooliumCucumber')) {
         validateOpenFeatures();
       }
@@ -912,6 +1121,9 @@ export function activate(context: vscode.ExtensionContext): void {
     new vscode.Disposable(() => pending.forEach((timer) => clearTimeout(timer))),
     vscode.workspace.onDidOpenTextDocument(validate),
     vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+      if (contentChanges.length && document === vscode.window.activeTextEditor?.document) {
+        refreshJiraIssueContext();
+      }
       if (contentChanges.length) {
         validate(document);
       }
@@ -922,6 +1134,7 @@ export function activate(context: vscode.ExtensionContext): void {
       missingSteps.delete(document);
       cache.delete(document);
       diagnostics.delete(document.uri);
+      updateStepCoverage(document);
     }),
     vscode.languages.registerDocumentSymbolProvider(language, {
       /** Expose the cached section hierarchy to the Outline view. */
@@ -984,7 +1197,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('toolium-cucumber.findJiraBugReferences', searchJiraBugReferences),
     vscode.commands.registerCommand('toolium-cucumber.openJiraIssue', openJiraIssue),
     vscode.commands.registerCommand('toolium-cucumber.findByTag', findByTag),
+    vscode.commands.registerCommand('toolium-cucumber.scenarioName', scenarioName),
+    vscode.commands.registerCommand('toolium-cucumber.scenarioTarget', scenarioTarget),
+    vscode.commands.registerCommand('toolium-cucumber.featurePath', featurePath),
+    vscode.commands.registerCommand('toolium-cucumber.featureDirectory', featureDirectory),
+    vscode.commands.registerCommand('toolium-cucumber.scenarioJiraTag', scenarioJiraTag),
+    vscode.commands.registerCommand('toolium-cucumber.behaveFormatterPath', behaveFormatterPath),
     vscode.commands.registerCommand('toolium-cucumber.goToStepDefinition', goToStepDefinition)
   );
+  registerScenarioTesting(context, testingHeaders, scenarioLocation);
+  refreshJiraIssueContext();
   validateOpenFeatures();
 }

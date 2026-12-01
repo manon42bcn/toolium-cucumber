@@ -251,37 +251,59 @@ function referencedJiraStories(feature: Feature): Set<string> {
   return stories;
 }
 
-/** Find Jira stories missing from the feature's summary and prepare a non-destructive edit. */
-export function jiraStorySummary(feature: Feature) {
-  const summaries = feature.tags.filter((tag) => tag.name.startsWith('@US.'));
-  const present = new Set(summaries.flatMap((tag) => tag.name.slice(4).toUpperCase().split(':')));
-  const missing = [...referencedJiraStories(feature)].filter((story) => !present.has(story));
-  if (!missing.length) {
-    return;
-  }
-  const existing = summaries[0];
-  const anchor = existing ?? feature.tags[0] ?? feature;
-  const prefix = existing?.name ?? '@US.';
+/** Prepare a text edit for an existing summary tag or an insertion at the feature header. */
+function summaryEdit(anchor: Feature['tags'][number] | Feature, length: number, text: string) {
   return {
-    missing,
     line: anchor.location.line - 1,
     column: (anchor.location.column ?? 1) - 1,
-    length: existing?.name.length ?? 0,
-    text: prefix + (prefix.endsWith('.') || prefix.endsWith(':') ? '' : ':') + missing.join(':')
+    length,
+    text
   };
 }
 
-/** Remove unreferenced keys from existing feature-level summaries without adding any keys. */
-export function jiraStoryCleanup(feature: Feature) {
-  const referenced = referencedJiraStories(feature);
-  return feature.tags.filter((tag) => tag.name.startsWith('@US.')).flatMap((tag) => {
-    const stories = tag.name.slice(4).split(':').filter((story) => referenced.has(story.toUpperCase()));
-    const text = stories.length ? '@US.' + stories.join(':') : '';
-    if (text === tag.name) {
-      return [];
-    }
-    return [{ line: tag.location.line - 1, column: (tag.location.column ?? 1) - 1, length: tag.name.length, text }];
+/** Drop repeated Jira IDs across feature-level summary tags, retaining their first spelling and position. */
+function uniqueJiraSummaries(feature: Feature, referenced?: ReadonlySet<string>) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  const summaries = feature.tags.filter((tag) => tag.name.startsWith('@US.')).map((tag) => {
+    const stories = tag.name.slice(4).split(':').filter((story) => {
+      const key = story.toUpperCase();
+      if (!key || (referenced && !referenced.has(key))) return false;
+      if (seen.has(key) && /^[A-Z][A-Z0-9_]*-\d+$/.test(key)) {
+        duplicates.add(key);
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+    return { tag, stories };
   });
+  return { summaries, seen, duplicates: [...duplicates] };
+}
+
+/** Convert changed summaries to edits and remove tags with no remaining story IDs. */
+function jiraSummaryEdits(summaries: ReturnType<typeof uniqueJiraSummaries>['summaries']) {
+  return summaries.flatMap(({ tag, stories }) => {
+    const text = stories.length ? '@US.' + stories.join(':') : '';
+    return text === tag.name ? [] : [summaryEdit(tag, tag.name.length, text)];
+  });
+}
+
+/** Add missing IDs and remove duplicates while preserving existing distinct stories. */
+export function jiraStorySummary(feature: Feature) {
+  const { summaries, seen, duplicates } = uniqueJiraSummaries(feature);
+  const missing = [...referencedJiraStories(feature)].filter((story) => !seen.has(story));
+  if (!missing.length && !duplicates.length) return;
+  if (!summaries.length) {
+    return { missing, duplicates, edits: [summaryEdit(feature.tags[0] ?? feature, 0, '@US.' + missing.join(':'))] };
+  }
+  summaries[0].stories.push(...missing);
+  return { missing, duplicates, edits: jiraSummaryEdits(summaries) };
+}
+
+/** Remove unreferenced and duplicate Jira keys without adding any keys. */
+export function jiraStoryCleanup(feature: Feature) {
+  return jiraSummaryEdits(uniqueJiraSummaries(feature, referencedJiraStories(feature)).summaries);
 }
 
 export interface FeatureIssue {
@@ -401,4 +423,24 @@ export function featureSections(feature: Feature, lines: readonly string[]): Fea
   }
 
   return build([feature], lines.length - 1, []);
+}
+
+/** Find the scenario that owns a zero-based editor line, including its Examples blocks. */
+export function scenarioAtLine(
+  sections: readonly FeatureSection[], language: string, line: number
+): FeatureSection | undefined {
+  const section = sections.find(({ startLine, endLine }) => startLine <= line && line <= endLine);
+  if (!section) {
+    return;
+  }
+  if (isScenarioSection(section, language)) {
+    return section;
+  }
+  return scenarioAtLine(section.children, language, line);
+}
+
+/** Identify regular scenarios and outlines using the feature's Gherkin dialect. */
+export function isScenarioSection(section: FeatureSection, language: string): boolean {
+  const dialect = dialects[language];
+  return !!dialect && (dialect.scenario.includes(section.keyword) || dialect.scenarioOutline.includes(section.keyword));
 }

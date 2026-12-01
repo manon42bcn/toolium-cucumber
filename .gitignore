@@ -8,6 +8,7 @@ __pycache__/
 /.template-setup/
 /node_modules/
 /out/
+/dist/
 /syntaxes/gherkin.tmLanguage.json
 /syntaxes/gherkin.language-configuration.json
 *.vsix

@@ -2,7 +2,12 @@
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
-  "version": "0.1.1",
+  "version": "0.2.0-dev.0",
+  "publisher": "manon42bcn",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/manon42bcn/toolium-cucumber.git"
+  },
   "license": "Apache-2.0",
   "engines": {
     "vscode": "^1.95.0"
@@ -10,7 +15,7 @@
   "categories": [
     "Programming Languages"
   ],
-  "main": "./out/extension.js",
+  "main": "./out/extension.bundle.js",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -19,6 +24,34 @@
   },
   "contributes": {
     "commands": [
+      {
+        "command": "toolium-cucumber.showScenarioResults",
+        "title": "Toolium Cucumber: Show Scenario Results"
+      },
+      {
+        "command": "toolium-cucumber.scenarioName",
+        "title": "Toolium Cucumber: Get Scenario Name at Cursor"
+      },
+      {
+        "command": "toolium-cucumber.scenarioTarget",
+        "title": "Toolium Cucumber: Get Scenario Location at Cursor"
+      },
+      {
+        "command": "toolium-cucumber.featurePath",
+        "title": "Toolium Cucumber: Get Active Feature Path"
+      },
+      {
+        "command": "toolium-cucumber.featureDirectory",
+        "title": "Toolium Cucumber: Select Behave Directory"
+      },
+      {
+        "command": "toolium-cucumber.scenarioJiraTag",
+        "title": "Toolium Cucumber: Get Jira Scenario Tag"
+      },
+      {
+        "command": "toolium-cucumber.behaveFormatterPath",
+        "title": "Toolium Cucumber: Get Behave Formatter Path"
+      },
       {
         "command": "toolium-cucumber.openJiraIssue",
         "title": "Toolium Cucumber: Open Jira Issue"
@@ -51,6 +84,18 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
+        "tooliumCucumber.execution.showScenarioResults": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Open the live Scenario Results tab for Behave launches configured with the Toolium Cucumber formatter."
+        },
+        "tooliumCucumber.execution.hideTerminalOnStart": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Hide the integrated terminal after Behave starts when the live Scenario Results tab is enabled."
+        },
         "tooliumCucumber.jira.issueUrlTemplate": {
           "type": "string",
           "default": "",
@@ -60,8 +105,17 @@
         "tooliumCucumber.jira.openInIntegratedBrowser": {
           "type": "boolean",
           "default": false,
-          "scope": "application",
-          "description": "Open Jira issues in the VS Code integrated browser when available. Otherwise use the system browser."
+          "scope": "window",
+          "description": "Open Jira issues in an integrated browser tab beside the active editor when available. Otherwise use the system browser."
+        },
+        "tooliumCucumber.jira.issuePrefixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Jira project prefixes eligible for reference searches. Specify project keys without the issue number or hyphen, for example TOOLIUM."
         },
         "tooliumCucumber.jira.bugPrefixes": {
           "type": "array",
@@ -70,7 +124,8 @@
           },
           "default": [],
           "scope": "resource",
-          "description": "Jira project prefixes eligible for bug reference searches. Specify project keys without the issue number or hyphen, for example TOOLIUM."
+          "description": "Legacy Jira project prefixes for reference searches.",
+          "deprecationMessage": "Use tooliumCucumber.jira.issuePrefixes instead."
         },
         "tooliumCucumber.pythonInterpreter": {
           "type": "string",
@@ -237,19 +292,52 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "toolium-cucumber.scenarioName",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.scenarioTarget",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.featurePath",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.featureDirectory",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.scenarioJiraTag",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.behaveFormatterPath",
+          "when": "false"
+        }
+      ],
       "editor/context": [
         {
+          "command": "toolium-cucumber.openJiraIssue",
+          "when": "tooliumCucumber.hasJiraIssueAtCursor",
+          "group": "navigation"
+        },
+        {
           "command": "toolium-cucumber.openResource",
-          "when": "editorLangId == python || editorLangId == gherkin || editorLangId == feature || resourceExtname == .feature",
+          "when": "tooliumCucumber.hasResourceAtCursor",
           "group": "navigation"
         }
       ]
     }
   },
   "scripts": {
-    "build": "tsc && node scripts/build-grammar.cjs",
+    "build": "tsc && node scripts/build-grammar.cjs && node scripts/build-extension.cjs",
     "test": "npm run build && node --test",
     "test:vscode": "npm run build && node scripts/run-vscode-suite.cjs",
+    "prepackage": "node -e \"require('node:fs').mkdirSync('dist', { recursive: true })\"",
+    "package": "vsce package --no-dependencies --out dist/",
     "vscode:prepublish": "npm run build"
   },
   "dependencies": {
@@ -261,6 +349,8 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/vscode": "~1.95.0",
+    "@vscode/vsce": "4.1.0",
+    "esbuild": "0.28.2",
     "typescript": "~5.9.3"
   },
   "activationEvents": [
