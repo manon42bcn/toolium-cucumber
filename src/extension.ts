@@ -10,6 +10,7 @@ import { registerResourceNavigation } from './resources/navigation';
 import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
+import { pickLaunchDirectory } from './launch-directory';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -215,6 +216,17 @@ export function activate(context: vscode.ExtensionContext): void {
   /** Supply the full active feature path as the only target selector in launch.json. */
   function featurePath(): string {
     return activeFeatureForLaunch().editor.document.uri.fsPath;
+  }
+
+  /** Supply a directory selected for the workspace folder containing the active feature. */
+  async function featureDirectory(): Promise<string> {
+    const { editor } = activeFeatureForLaunch();
+    const { uri } = editor.document;
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (folder?.uri.scheme !== 'file') {
+      throw new Error('Open the feature in a file-based workspace to select a Behave directory.');
+    }
+    return pickLaunchDirectory(uri, folder.uri);
   }
 
   /** Supply the current scenario title to launch.json, or stop launch when there is no target. */
@@ -1154,6 +1166,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('toolium-cucumber.findByTag', findByTag),
     vscode.commands.registerCommand('toolium-cucumber.scenarioName', scenarioName),
     vscode.commands.registerCommand('toolium-cucumber.featurePath', featurePath),
+    vscode.commands.registerCommand('toolium-cucumber.featureDirectory', featureDirectory),
     vscode.commands.registerCommand('toolium-cucumber.scenarioJiraTag', scenarioJiraTag),
     vscode.commands.registerCommand('toolium-cucumber.behaveFormatterPath', behaveFormatterPath),
     vscode.commands.registerCommand('toolium-cucumber.goToStepDefinition', goToStepDefinition)
