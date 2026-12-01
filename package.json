@@ -2,7 +2,7 @@
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
-  "version": "0.2.0-dev.0",
+  "version": "0.2.0",
   "publisher": "manon42bcn",
   "repository": {
     "type": "git",
