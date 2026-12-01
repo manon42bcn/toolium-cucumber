@@ -5,12 +5,16 @@ const { readScenarioResults, scenarioResultsHtml } = require('../out/scenario-re
 
 test('groups outline rows by location and renders steps in declaration order as plain text', () => {
   const location = { file: resolve('invented', 'cart.feature'), line: 3 };
+  const standardRow = { ...location, line: 8 };
+  const premiumRow = { ...location, line: 9 };
   const report = [
     { event: 'runStarted', version: 1 },
     { event: 'feature', name: 'Cart' },
-    { event: 'scenarioStarted', scenarioId: 1, name: 'Standard', example: { name: 'Apply discount', location, rowLine: 8 } },
+    { event: 'scenarioStarted', scenarioId: 1, name: 'Standard', location: standardRow,
+      example: { name: 'Apply discount', location, rowLine: 8 } },
     { event: 'scenarioFinished', scenarioId: 1, status: 'passed' },
-    { event: 'scenarioStarted', scenarioId: 2, name: 'Premium', example: { name: 'Apply discount', location, rowLine: 9 } },
+    { event: 'scenarioStarted', scenarioId: 2, name: 'Premium', location: premiumRow,
+      example: { name: 'Apply discount', location, rowLine: 9 } },
     { event: 'step', scenarioId: 2, stepId: 1, keyword: 'Given', name: 'a cart' },
     { event: 'step', scenarioId: 2, stepId: 2, keyword: 'Then', name: 'the total is 80', location },
     { event: 'stepFinished', scenarioId: 2, stepId: 2, status: 'failed', error: 'Expected <80> & got 90' },
@@ -22,7 +26,10 @@ test('groups outline rows by location and renders steps in declaration order as 
   ].map((event) => JSON.stringify(event)).join('\n');
   const actions = { nonce: 'synthetic', locations: [], terminal: true };
   const html = scenarioResultsHtml(readScenarioResults(report).scenarios, 'finished', actions);
-  assert.equal(html.match(/<h2>Apply discount<\/h2>/g)?.length, 1);
+  assert.equal(html.match(/<h2><button[^>]+>Apply discount<\/button><\/h2>/g)?.length, 1);
+  assert.match(html, /data-location="1">Standard<\/button>/);
+  assert.match(html, /data-location="2">Premium<\/button>/);
+  assert.match(html, /data-location="4">Open cart<\/button>/);
   assert.match(html, /1 passed.*2 failed/);
   assert.match(html, /Examples line 8/);
   assert.match(html, /Examples line 9/);
@@ -33,7 +40,7 @@ test('groups outline rows by location and renders steps in declaration order as 
   assert.match(html, /Go to Step/);
   assert.match(html, /Go to Scenario/);
   assert.match(html, /Show Terminal/);
-  assert.deepEqual(actions.locations, [location, location]);
+  assert.deepEqual(actions.locations, [location, standardRow, premiumRow, location, location, location]);
 });
 
 test('shows a running step and ignores a partial record until Behave flushes it', () => {

@@ -37,6 +37,10 @@
         "title": "Toolium Cucumber: Get Active Feature Path"
       },
       {
+        "command": "toolium-cucumber.featureDirectory",
+        "title": "Toolium Cucumber: Select Behave Directory"
+      },
+      {
         "command": "toolium-cucumber.scenarioJiraTag",
         "title": "Toolium Cucumber: Get Jira Scenario Tag"
       },
@@ -291,6 +295,10 @@
         },
         {
           "command": "toolium-cucumber.featurePath",
+          "when": "false"
+        },
+        {
+          "command": "toolium-cucumber.featureDirectory",
           "when": "false"
         },
         {

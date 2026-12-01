@@ -161,6 +161,42 @@ a saved feature file, and press F5 from anywhere in the file. The command
 validates the active feature, then Behave runs that file with the project's
 usual filters and skip rules.
 
+## Choose a directory to run with F5
+
+In `.vscode/launch.json`, duplicate your Behave launch configuration and name
+it **Toolium Cucumber: Select Directory**. Replace the existing file or
+scenario selector with the directory picker:
+
+```json
+"args": ["${command:toolium-cucumber.featureDirectory}"]
+```
+
+Select the configuration in **Run and Debug** and press F5 with a feature
+open. The picker offers its directory, parent
+directories up to the workspace root, or another directory through the
+folder browser. Cancelling either picker stops the launch.
+
+For a separate **Toolium Cucumber: By Jira ID in Directory** configuration,
+use the picker and Jira tag filter together. With live results enabled,
+the complete `args` array for this example is:
+
+```json
+"args": [
+  "${command:toolium-cucumber.featureDirectory}",
+  "-t", "${command:toolium-cucumber.scenarioJiraTag}",
+  "--format", "toolium_cucumber_results:ResultsFormatter",
+  "--outfile", "${workspaceFolder}/acceptance/_output/behave-results.jsonl",
+  "--format", "pretty"
+]
+```
+
+Place the cursor on a tag such as `@jira.TOOLIUM-123` or select a Jira ID
+before pressing F5. If neither is available, the launch prompts for the ID.
+The directory picker defines where Behave searches for matching scenarios.
+Keep your project's other arguments, working directory, and environment.
+For live results, keep the formatter directory in `PYTHONPATH` as shown in
+[Collect Behave results](#collect-behave-results).
+
 ## Collect Behave results
 
 To record results from an existing `debugpy` launch that uses the `behave`
@@ -218,6 +254,10 @@ When live results are enabled, `tooliumCucumber.execution.hideTerminalOnStart`
 defaults to `true`. VS Code may briefly show the integrated terminal before
 the extension hides it. Behave continues running there, and **Show Terminal**
 reveals the output on demand. Set the option to `false` to keep both visible.
+
+Click a scenario or outline title to open its source in the feature file.
+Click an expanded outline row's name to open the corresponding Examples row.
+Use the disclosure arrow to expand or collapse the results.
 
 Expand an error to read all the text recorded by Behave. **Go to Step**
 opens the reported line in the feature file. A scenario-level error, such as
