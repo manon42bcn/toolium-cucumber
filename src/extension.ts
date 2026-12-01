@@ -8,7 +8,7 @@ import {
 import { PythonLiteral, StepCoverageIssue, StepDefinition, StepIndex, StepSuggestion, stepScaffold } from './step-index';
 import { registerResourceNavigation } from './resources/navigation';
 import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
-import { formatFeature } from './feature-format';
+import { FeatureFormattingOptions, formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
 import { pickLaunchDirectory } from './launch-directory';
 import { registerScenarioTesting } from './scenario-testing';
@@ -1145,13 +1145,22 @@ export function activate(context: vscode.ExtensionContext): void {
       provideFoldingRanges: (document) => folds(analyze(document).sections)
     }),
     vscode.languages.registerDocumentFormattingEditProvider(language, {
-      /** Use the editor's configured indentation and return only changed source lines. */
+      /** Apply workspace padding settings and preserve minimal edits for each changed line. */
       provideDocumentFormattingEdits(document, options, token) {
         if (token.isCancellationRequested) {
           return [];
         }
-        const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
-        return formatFeature(document.getText(), indent).map(({ line, text }) => {
+        const config = vscode.workspace.getConfiguration('tooliumCucumber.formatter', document.uri);
+        const symbol = config.get<'editor' | 'space' | 'tab'>('paddingSymbol', 'editor');
+        const useSpaces = symbol === 'space' || (symbol !== 'tab' && options.insertSpaces);
+        const indent = useSpaces ? ' '.repeat(options.tabSize) : '\t';
+        const formatting: FeatureFormattingOptions = {
+          paddings: config.get('paddings'),
+          tablePadding: config.get('tablePadding'),
+          consecutiveBlankLinesToOne: config.get('consecutiveBlankLinesToOne', false)
+        };
+        return formatFeature(document.getText(), indent, formatting).map(({ line, text, deleteLine }) => {
+          if (deleteLine) return vscode.TextEdit.delete(new vscode.Range(line, 0, line + 1, 0));
           const original = document.lineAt(line).text;
           let start = 0;
           let end = original.length;

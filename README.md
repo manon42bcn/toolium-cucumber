@@ -375,19 +375,45 @@ are recognized across supported dialects.
 
 Run **Format Document** in a `.feature` file to reindent Gherkin sections, tags,
 steps, and arguments and align table columns. The formatter uses the editor's
-tab size and indentation style. It preserves comments, descriptions, Toolium
-action blocks, doc string content, and table values. It skips files with
-syntax errors and discards any edits that would change the parsed feature.
+tab size and indentation style by default. It preserves comments, Toolium action
+bodies, doc string content, and table values. It skips files with syntax errors
+and checks that formatting preserves the parsed feature.
 
-To format features when saving, enable the standard VS Code setting for Gherkin:
+To customize the layout and format on save, add this example to your VS Code
+settings:
 
 ```json
 {
+  "tooliumCucumber.formatter.paddingSymbol": "space",
+  "tooliumCucumber.formatter.tablePadding": 10,
+  "tooliumCucumber.formatter.consecutiveBlankLinesToOne": true,
+  "tooliumCucumber.formatter.paddings": [
+    { "keyword": "Feature", "padding": 0 },
+    { "keyword": "Scenario Outline", "padding": 2 },
+    { "keyword": "Scenario", "padding": 2 },
+    { "keyword": "Given", "padding": 4 },
+    { "keyword": "When", "padding": 5 },
+    { "keyword": "Then", "padding": 5 },
+    { "keyword": "And", "padding": 6 },
+    { "keyword": "Actions", "padding": 2 },
+    { "keyword": "Examples", "padding": 4 }
+  ],
   "[gherkin]": {
+    "editor.defaultFormatter": "manon42bcn.toolium-cucumber",
     "editor.formatOnSave": true
   }
 }
 ```
+
+Padding counts are absolute from the start of the line. Set `paddingSymbol`
+to `editor` to follow the editor, or use `space` or `tab` explicitly. Omitted
+keywords use structural indentation, and tags align with their headings.
+English keyword names also apply to localized features. A matching localized
+keyword takes precedence. `Actions` covers the standard Toolium action
+headings. Use a full heading name to override a specific action block.
+`tablePadding` applies to Gherkin data tables and Examples tables. Set it to
+`null` to inherit indentation from the enclosing step or Examples block.
+Blank-line cleanup preserves lines inside doc strings and Toolium action bodies.
 
 ## Development
 

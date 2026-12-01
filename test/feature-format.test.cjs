@@ -3,13 +3,87 @@ const { test } = require('node:test');
 const { formatFeature } = require('../out/feature-format');
 
 /** Apply formatter line edits while retaining the source line endings. */
-function apply(source, indent) {
+function apply(source, indent, options) {
   const parts = source.split(/(\r\n|\r|\n)/);
-  for (const { line, text } of formatFeature(source, indent)) {
+  for (const { line, text, deleteLine } of formatFeature(source, indent, options)) {
     parts[line * 2] = text;
+    if (deleteLine) parts[line * 2 + 1] = '';
   }
   return parts.join('');
 }
+
+test('applies absolute keyword and table paddings and collapses only unprotected blank lines', () => {
+  const source = [
+    'Feature: Archive observations',
+    '      Actions Before the Feature:',
+    '        Setup a notebook',
+    '',
+    '',
+    ' @record',
+    '  Scenario Outline: Save a note',
+    ' Given a <shape>',
+    ' When I record it',
+    ' Then the summary is',
+    '  """',
+    '  First paragraph',
+    '',
+    '',
+    '  Second paragraph',
+    '  """',
+    ' And the table contains',
+    '  |name|',
+    '  |moon|',
+    '',
+    '',
+    ' Examples:',
+    ' |shape|',
+    ' |circle|',
+    ''
+  ].join('\r\n');
+  const options = {
+    paddings: Object.entries({ Actions: 2, 'Scenario Outline': 2, Given: 4, When: 5, Then: 5, And: 6, Examples: 4 })
+      .map(([keyword, padding]) => ({ keyword, padding })),
+    tablePadding: 10,
+    consecutiveBlankLinesToOne: true
+  };
+  const expected = [
+    'Feature: Archive observations',
+    '  Actions Before the Feature:',
+    '        Setup a notebook',
+    '',
+    '  @record',
+    '  Scenario Outline: Save a note',
+    '    Given a <shape>',
+    '     When I record it',
+    '     Then the summary is',
+    '       """',
+    '       First paragraph',
+    '',
+    '',
+    '       Second paragraph',
+    '       """',
+    '      And the table contains',
+    '          | name |',
+    '          | moon |',
+    '',
+    '    Examples:',
+    '          | shape  |',
+    '          | circle |',
+    ''
+  ].join('\r\n');
+  assert.equal(apply(source, '  ', options), expected);
+  assert.deepEqual(formatFeature(expected, '  ', options), []);
+});
+
+test('recognizes localized keywords while accepting dialect-specific padding overrides', () => {
+  const source = '# language: es\nCaracterística: Navigation\nEscenario: Find a route\nDado a map\nCuando I read it';
+  const options = { paddings: [{ keyword: 'Scenario', padding: 2 }, { keyword: 'Given', padding: 4 },
+    { keyword: 'Dado', padding: 3 }, { keyword: 'When', padding: 5 }] };
+  assert.equal(apply(source, '\t', options), [
+    '# language: es', 'Característica: Navigation', '\t\tEscenario: Find a route',
+    '\t\t\tDado a map', '\t\t\t\t\tCuando I read it'
+  ].join('\n'));
+});
 
 test('formats localized structural lines and aligns both table types while retaining raw escapes', () => {
   const lines = [
