@@ -303,7 +303,11 @@ async function testFeatureFormatting(workspace) {
     ' Scenario: Record a figure',
     '   Given a drawing',
     ' |name|',
-    ' |moon|'
+    ' |moon|',
+    ' Scenario: Close the notebook',
+    '   Given a notebook',
+    '',
+    '  '
   ].join('\n'));
   const document = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(document);
@@ -311,6 +315,9 @@ async function testFeatureFormatting(workspace) {
   await vscode.commands.executeCommand('editor.action.formatDocument');
   assert.equal(document.lineAt(1).text, '  Scenario: Record a figure');
   assert.equal(document.lineAt(3).text, '      | name |');
+  assert.equal(document.lineAt(5).text, '');
+  assert.equal(document.lineAt(6).text, '  Scenario: Close the notebook');
+  assert.match(document.getText(), /Given a notebook\n$/);
 
   const config = vscode.workspace.getConfiguration('editor', { uri, languageId: 'gherkin' });
   await config.update('formatOnSave', true, vscode.ConfigurationTarget.Workspace, true);

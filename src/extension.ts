@@ -1240,8 +1240,15 @@ export function activate(context: vscode.ExtensionContext): void {
           tablePadding: config.get('tablePadding'),
           consecutiveBlankLinesToOne: config.get('consecutiveBlankLinesToOne', false)
         };
-        return formatFeature(document.getText(), indent, formatting).map(({ line, text, deleteLine }) => {
-          if (deleteLine) return vscode.TextEdit.delete(new vscode.Range(line, 0, line + 1, 0));
+        return formatFeature(document.getText(), indent, formatting).map(({ line, text, deleteLine, insertBlankBefore }) => {
+          if (deleteLine) {
+            const end = line + 1 < document.lineCount ? new vscode.Position(line + 1, 0) : document.lineAt(line).range.end;
+            return vscode.TextEdit.delete(new vscode.Range(new vscode.Position(line, 0), end));
+          }
+          if (insertBlankBefore) {
+            const newline = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+            return vscode.TextEdit.replace(document.lineAt(line).range, newline + text);
+          }
           const original = document.lineAt(line).text;
           let start = 0;
           let end = original.length;

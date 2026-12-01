@@ -391,6 +391,13 @@ tab size and indentation style by default. It preserves comments, Toolium action
 bodies, doc string content, and table values. It skips files with syntax errors
 and checks that formatting preserves the parsed feature.
 
+The formatter leaves one blank line between consecutive scenarios or outlines
+in the same feature or rule, before any leading tags or contiguous comments.
+It also leaves one blank line between an outline's last step, including any
+step argument, and its first Examples block.
+It trims extra blank lines at the end of the file and preserves the final newline
+if present. These rules also apply when general blank-line cleanup is disabled.
+
 To customize the layout and format on save, add this example to your VS Code
 settings:
 
