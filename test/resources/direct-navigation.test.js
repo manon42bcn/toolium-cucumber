@@ -26,12 +26,16 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
       executeCommand: async (...args) => { contexts.push(args); }
     },
     languages: {
+      match: (selector, doc) => Number(selector.some(({ language, scheme }) =>
+        language === doc.languageId && scheme === doc.uri.scheme)),
       registerDefinitionProvider: (selector, provider) => { definitions.push({ selector, provider }); return {}; },
       registerHoverProvider: (_, provider) => { hover = provider; return {}; }
     },
     workspace: {
       getWorkspaceFolder: () => ({ uri: uri('/repo') }),
-      getConfiguration: () => ({ get: (key, fallback) => settings[key] ?? fallback }),
+      getConfiguration: section => ({
+        get: (key, fallback) => settings[key] ?? (section === 'editor' && key === 'links' ? false : fallback)
+      }),
       asRelativePath: target => target.path,
       findFiles: async (pattern) => {
         searches++;
@@ -59,6 +63,17 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
   return { hover, command, definitions, contexts, selectionChanged, activeEditorChanged,
     window: vscode.window, settings, opened, messages, document, searches: () => searches };
 }
+
+test('resource hover leaves navigation to the document link when editor links are enabled', async () => {
+  const f = fixture();
+  f.settings.links = true;
+  const { contents } = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
+  assert.match(contents.value, /Value/);
+  assert.doesNotMatch(contents.value, /Open resource|command:/i);
+  const file = fixture('[FILE:sky.txt]');
+  file.settings.links = true;
+  assert.equal(await file.hover.provideHover(file.document, { line: 0, character: 3 }, token), undefined);
+});
 
 test('dynamic and file hovers skip resource discovery and trust only the direct command', async () => {
   for (const text of ['[LANG:screen.<name>]', '[FILE:a.txt]', '[FILE_UTF8:a.txt]', '[BASE64:a.txt]']) {
@@ -95,6 +110,36 @@ test('previews explicit language ahead of CFG overrides and shows literal values
     assert.equal(preview.isTrusted, undefined);
     assert.deepEqual(link.isTrusted, { enabledCommands: ['toolium-cucumber.openResource'] });
   }
+});
+
+test('previews LANG aliases and falls back from a missing configured language', async () => {
+  const translation = 'a'.repeat(160);
+  const resources = {
+    '/repo/acceptance/resources/language/sky.yaml': [
+      'screen:',
+      '  value-desc:',
+      `    es-cr: &description ${translation}`,
+      '    pt-br: *description',
+      '    en: Clear sky',
+      '  single:',
+      '    es-cr: Cielo'
+    ].join('\n'),
+    '/repo/acceptance/settings/toolium.cfg': '[TestExecution]\nlanguage = es-es'
+  };
+  async function hoverText(placeholder, maxLength) {
+    const f = fixture(placeholder, 1, undefined, resources);
+    if (maxLength !== undefined) f.settings.languagePreviewMaxLength = maxLength;
+    const { contents } = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
+    return Array.isArray(contents) ? contents[0].value : '';
+  }
+  const fallback = await hoverText('[LANG:screen.value-desc]');
+  assert.ok(fallback.includes(`es-cr, pt-br: ${'a'.repeat(149)}…`));
+  assert.match(fallback, /en: Clear sky/);
+  assert.match(await hoverText('[LANG:screen.single]'), /es-cr: Cielo/);
+  assert.equal(await hoverText('[LANG:screen.value-desc::es-es]'), '');
+  const explicit = await hoverText('[LANG:screen.value-desc::pt-br]', 12);
+  assert.match(explicit, /pt-br: a{11}…/);
+  assert.doesNotMatch(explicit, /es-cr|en: Clear sky/);
 });
 
 test('resource definition navigation is registered only for reverse lookup in resource files', () => {

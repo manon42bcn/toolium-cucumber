@@ -165,8 +165,99 @@ def module_execution_nodes(tree):
     return nodes
 
 
-@lru_cache(maxsize=2048)
-def module_contents(tree, path, roots, direct_step):
+def wrapper_resolver(local_roots):
+    """Trace simple decorator factories without importing the project or running its code."""
+    pattern = object()
+    target = object()
+
+    @lru_cache(maxsize=None)
+    def module_scope(module):
+        files = module_files(module, local_roots)
+        if not files:
+            return {}
+        path = files[-1]
+        tree, _ = source_tree(path)
+        return scope(tree, path) if tree is not None else {}
+
+    def scope(tree, path):
+        bindings = {}
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    head = alias.name.split('.')[0]
+                    bindings[alias.asname or head] = alias.name if alias.asname else head
+            elif isinstance(node, ast.ImportFrom):
+                base = import_from(node, path, local_roots)
+                if base:
+                    for alias in node.names:
+                        bindings[alias.asname or alias.name] = f'{base}.{alias.name}'
+            elif isinstance(node, ast.FunctionDef):
+                bindings[node.name] = node
+            elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                for child in ast.walk(node):
+                    if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                        bindings.pop(child.id, None)
+        return bindings
+
+    def materialize(value, bindings, depth):
+        if isinstance(value, ast.FunctionDef):
+            return lambda args: call_function(value, bindings, args, depth + 1)
+        if not isinstance(value, str) or depth > 24:
+            return value
+        kind = decorator_kind(value)
+        if kind is not None:
+            def register(args):
+                if args == [pattern]:
+                    return lambda decorated: kind if len(decorated) == 1 else None
+                return None
+
+            return register
+        module, _, name = value.rpartition('.')
+        if not module:
+            return None
+        imported = module_scope(module)
+        return materialize(imported.get(name), imported, depth + 1)
+
+    def evaluate(node, bindings, depth):
+        if depth > 24:
+            return None
+        if isinstance(node, ast.Call) and not node.keywords:
+            function = evaluate(node.func, bindings, depth + 1)
+            if callable(function):
+                return function([evaluate(arg, bindings, depth + 1) for arg in node.args])
+        elif isinstance(node, ast.Name):
+            return materialize(bindings.get(node.id), bindings, depth + 1)
+        elif isinstance(node, ast.Attribute):
+            return materialize(qualified_name(node, bindings), bindings, depth + 1)
+        return None
+
+    def call_function(function, enclosing, args, depth):
+        parameters = function.args
+        positional = [*parameters.posonlyargs, *parameters.args]
+        if depth > 24 or function.decorator_list or parameters.kwonlyargs or len(positional) != len(args):
+            return None
+        bindings = {**enclosing, **dict(zip((arg.arg for arg in positional), args))}
+        for node in function.body:
+            if isinstance(node, ast.Return):
+                return evaluate(node.value, bindings, depth + 1)
+            if isinstance(node, ast.FunctionDef):
+                bindings[node.name] = node
+            elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                      and isinstance(node.value.value, str)):
+                return None
+        return None
+
+    @lru_cache(maxsize=None)
+    def resolve(qualified):
+        factory = materialize(qualified, {}, 0)
+        decorator = factory([pattern]) if callable(factory) else None
+        kind = decorator([target]) if callable(decorator) else None
+        return kind if kind in STEP_KINDS else None
+
+    return resolve
+
+
+def module_contents(tree, path, roots, direct_step, resolve_wrapper):
     """Collect static imports and step definitions, recording unsupported registrations."""
     imports, steps, bindings, issues = [], [], {}, set()
     inspected_decorators = set()
@@ -209,7 +300,8 @@ def module_contents(tree, path, roots, direct_step):
             for decorator in node.decorator_list:
                 if not isinstance(decorator, ast.Call):
                     continue
-                kind = decorator_kind(qualified_name(decorator.func, bindings))
+                qualified = qualified_name(decorator.func, bindings)
+                kind = decorator_kind(qualified) or resolve_wrapper(qualified)
                 if kind is None:
                     continue
                 inspected_decorators.add(decorator)
@@ -266,6 +358,7 @@ def collect_steps(entries, local_roots, package_roots):
     work = list(reversed(entries))
     direct_steps = {path for path in entries if path.parent.name == 'steps'}
     all_roots = (*local_roots, *package_roots)
+    resolve_wrapper = wrapper_resolver(local_roots)
     steps = []
     issues = set()
     while work:
@@ -277,7 +370,7 @@ def collect_steps(entries, local_roots, package_roots):
         if unreadable:
             issues.add(unreadable)
             continue
-        imports, declarations, partial = module_contents(tree, path, all_roots, path in direct_steps)
+        imports, declarations, partial = module_contents(tree, path, all_roots, path in direct_steps, resolve_wrapper)
         steps.extend(declarations)
         issues.update(partial)
         for name, required, line in reversed(imports):

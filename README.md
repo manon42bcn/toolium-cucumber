@@ -102,6 +102,9 @@ It recognizes literal `given`, `when`, `then`, and `step` patterns, including
 common built-in `parse` field types and Toolium Telefónica's generic step
 wrappers, including aliased catalog decorators. Exact texts are indexed by decorator, with
 parameterized patterns compiled for reuse. Imported modules are read as source.
+The index also follows imported decorator factories that statically forward the
+original pattern to a supported Behave or Toolium decorator, including through a
+helper function or a closure.
 Dynamic registration, custom converters, and other matchers are outside this
 initial implementation.
 
@@ -308,6 +311,10 @@ and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
 
+For a launch using `scenarioTarget`, add `"--no-skipped"` to the Behave
+arguments to omit scenarios excluded by selection. Selecting a Scenario
+Outline still targets all its Examples rows.
+
 Use **Only Failures** to hide scenarios and Examples rows without a failure.
 **Next Failure** jumps to the next failed step or scenario error and wraps
 after the last one. The filter, expanded sections, and reading position are
@@ -358,18 +365,23 @@ choose the value to scaffold.
 ## Navigate Toolium resources
 
 In a `.feature` or Python file, place the cursor inside a resource placeholder.
-Choose **Open resource** in the hover or run **Toolium Cucumber: Open Resource**
-from the Command Palette or editor context menu. The context menu offers the
-command when the cursor is inside a recognized placeholder. A single match opens directly.
-When several equally specific destinations match, choose a file and line.
+Follow the **Open Toolium resource** editor link or run
+**Toolium Cucumber: Open Resource** from the Command Palette or editor context
+menu. When the editor link is unavailable, choose **Open resource** in the hover.
+The context menu offers the command when the cursor is inside a recognized
+placeholder. A single match opens directly. When several equally specific
+destinations match, choose a file and line.
 
 Hover over a literal LANG, CONF, TOOLIUM, or POE reference to preview its
 value and source file. For LANG, an explicit suffix such as `::en` takes
 precedence over `[TestExecution] language` in the Toolium CFG files.
-`local-toolium.cfg` overrides `toolium.cfg` in the same directory. When the
-configured language cannot be inferred, the hover can list available
-translations. CONF shows matching scalar values per file, and POE shows
-the definitions from the matching local exports.
+`local-toolium.cfg` overrides `toolium.cfg` in the same directory. If the
+configured language is unavailable or cannot be inferred, the hover lists the
+available translations, grouping languages with identical text, including YAML
+aliases. An explicit language suffix requires an exact match.
+`tooliumCucumber.resources.languagePreviewMaxLength` limits each translation to
+150 characters by default. CONF shows matching scalar values per file, and POE
+shows the definitions from the matching local exports.
 
 | Reference | Destination |
 | --- | --- |

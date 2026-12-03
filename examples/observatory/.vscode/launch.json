@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Observatory: Active Feature",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "behave",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONPATH": "${command:toolium-cucumber.behaveFormatterPath}"
+      },
+      "args": [
+        "${command:toolium-cucumber.featurePath}",
+        "--format", "toolium_cucumber_results:ResultsFormatter",
+        "--outfile", "${workspaceFolder}/.demo-output/results.jsonl",
+        "--format", "pretty"
+      ]
+    }
+  ]
+}
