@@ -1,0 +1,13 @@
+{
+  "files.associations": { "*.feature": "gherkin" },
+  "testing.gutterEnabled": true,
+  "tooliumCucumber.resources.resourcePaths": ["resources/language"],
+  "tooliumCucumber.resources.referencePaths": ["features"],
+  "tooliumCucumber.jira.issueUrlTemplate": "http://127.0.0.1:8765/(id).html",
+  "tooliumCucumber.jira.openInIntegratedBrowser": true,
+  "[gherkin]": {
+    "editor.defaultFormatter": "manon42bcn.toolium-cucumber",
+    "editor.insertSpaces": true,
+    "editor.tabSize": 2
+  }
+}

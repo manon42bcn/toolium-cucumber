@@ -242,6 +242,46 @@ test('resolves direct, shared, and installed steps with an isolated, refreshable
   }
 });
 
+test('resolves imported decorator wrappers that forward the original step pattern', async () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'toolium-step-wrapper-'));
+  const index = new StepIndex(extension);
+  try {
+    const feature = write(workspace, 'features/chart.feature', 'Feature: Chart\n');
+    const wrapper = [
+      'from behave import when as register',
+      'def step(pattern):',
+      '    return wrap(register, pattern)',
+      'def wrap(factory, pattern):',
+      '    def decorate(function):',
+      '        return factory(pattern)(with_logging(function))',
+      '    return decorate',
+      'def with_logging(function):',
+      '    def logged(context):',
+      '        return function(context)',
+      '    return logged',
+      'def rewrite(pattern):',
+      '    return register("prefix " + pattern)'
+    ].join('\n');
+    write(workspace, 'shared/decorators.py', wrapper);
+    const definition = write(workspace, 'features/steps/chart.py', [
+      'from shared.decorators import step as local_step, rewrite',
+      '@local_step("I open the chart")',
+      'def open_chart(context): pass',
+      '@rewrite("I close the chart")',
+      'def close_chart(context): pass'
+    ].join('\n'));
+    const lookup = (kind, text) => index.resolve(python, { workspace, feature, queries: [{ kind, text }] });
+    assert.deepEqual((await lookup('when', 'I open the chart')).matches.map(({ path }) => path), [definition]);
+    assert.deepEqual((await lookup('then', 'I open the chart')).matches, []);
+    assert.deepEqual((await lookup('when', 'I close the chart')).matches, []);
+    write(workspace, 'shared/decorators.py', wrapper.replace('wrap(register, pattern)', 'rewrite(pattern)'));
+    assert.deepEqual((await lookup('when', 'I open the chart')).matches, []);
+  } finally {
+    index.dispose();
+    rmSync(workspace, { force: true, recursive: true });
+  }
+});
+
 test('extracts only literal execute_steps calls and identifies suites importing a shared caller', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'toolium-step-snippet-'));
   const index = new StepIndex(extension);

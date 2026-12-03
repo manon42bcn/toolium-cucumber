@@ -102,6 +102,9 @@ It recognizes literal `given`, `when`, `then`, and `step` patterns, including
 common built-in `parse` field types and Toolium Telefónica's generic step
 wrappers, including aliased catalog decorators. Exact texts are indexed by decorator, with
 parameterized patterns compiled for reuse. Imported modules are read as source.
+The index also follows imported decorator factories that statically forward the
+original pattern to a supported Behave or Toolium decorator, including through a
+helper function or a closure.
 Dynamic registration, custom converters, and other matchers are outside this
 initial implementation.
 
