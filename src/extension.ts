@@ -6,7 +6,7 @@ import {
   scenarioAtLine, snippetStepQueries, stepCompletionContext, stepQueries, StepQuery
 } from './feature';
 import { PythonLiteral, StepCoverageIssue, StepDefinition, StepIndex, StepSuggestion, stepScaffold } from './step-index';
-import { registerResourceNavigation } from './resources/navigation';
+import { editorLinkSelector, registerResourceNavigation } from './resources/navigation';
 import { placeholderMatches, referenceAt } from './resources/resolver';
 import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { FeatureFormattingOptions, formatFeature } from './feature-format';
@@ -1272,7 +1272,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerDefinitionProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {
       provideDefinition: provideStepDefinition
     }),
-    vscode.languages.registerDocumentLinkProvider([{ language, scheme: 'file' }, { language: 'python', scheme: 'file' }], {
+    vscode.languages.registerDocumentLinkProvider(editorLinkSelector, {
       provideDocumentLinks: editorLinks
     }),
     vscode.languages.registerHoverProvider({ language, scheme: 'file' }, { provideHover: provideStepHover }),

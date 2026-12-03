@@ -311,6 +311,10 @@ and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
 
+For a launch using `scenarioTarget`, add `"--no-skipped"` to the Behave
+arguments to omit scenarios excluded by selection. Selecting a Scenario
+Outline still targets all its Examples rows.
+
 Use **Only Failures** to hide scenarios and Examples rows without a failure.
 **Next Failure** jumps to the next failed step or scenario error and wraps
 after the last one. The filter, expanded sections, and reading position are
@@ -361,10 +365,12 @@ choose the value to scaffold.
 ## Navigate Toolium resources
 
 In a `.feature` or Python file, place the cursor inside a resource placeholder.
-Choose **Open resource** in the hover or run **Toolium Cucumber: Open Resource**
-from the Command Palette or editor context menu. The context menu offers the
-command when the cursor is inside a recognized placeholder. A single match opens directly.
-When several equally specific destinations match, choose a file and line.
+Follow the **Open Toolium resource** editor link or run
+**Toolium Cucumber: Open Resource** from the Command Palette or editor context
+menu. When the editor link is unavailable, choose **Open resource** in the hover.
+The context menu offers the command when the cursor is inside a recognized
+placeholder. A single match opens directly. When several equally specific
+destinations match, choose a file and line.
 
 Hover over a literal LANG, CONF, TOOLIUM, or POE reference to preview its
 value and source file. For LANG, an explicit suffix such as `::en` takes

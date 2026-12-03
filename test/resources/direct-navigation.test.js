@@ -26,12 +26,16 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
       executeCommand: async (...args) => { contexts.push(args); }
     },
     languages: {
+      match: (selector, doc) => Number(selector.some(({ language, scheme }) =>
+        language === doc.languageId && scheme === doc.uri.scheme)),
       registerDefinitionProvider: (selector, provider) => { definitions.push({ selector, provider }); return {}; },
       registerHoverProvider: (_, provider) => { hover = provider; return {}; }
     },
     workspace: {
       getWorkspaceFolder: () => ({ uri: uri('/repo') }),
-      getConfiguration: () => ({ get: (key, fallback) => settings[key] ?? fallback }),
+      getConfiguration: section => ({
+        get: (key, fallback) => settings[key] ?? (section === 'editor' && key === 'links' ? false : fallback)
+      }),
       asRelativePath: target => target.path,
       findFiles: async (pattern) => {
         searches++;
@@ -59,6 +63,17 @@ function fixture(text = '[LANG:screen.title]', targets = 1, sourceUri = uri('/re
   return { hover, command, definitions, contexts, selectionChanged, activeEditorChanged,
     window: vscode.window, settings, opened, messages, document, searches: () => searches };
 }
+
+test('resource hover leaves navigation to the document link when editor links are enabled', async () => {
+  const f = fixture();
+  f.settings.links = true;
+  const { contents } = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
+  assert.match(contents.value, /Value/);
+  assert.doesNotMatch(contents.value, /Open resource|command:/i);
+  const file = fixture('[FILE:sky.txt]');
+  file.settings.links = true;
+  assert.equal(await file.hover.provideHover(file.document, { line: 0, character: 3 }, token), undefined);
+});
 
 test('dynamic and file hovers skip resource discovery and trust only the direct command', async () => {
   for (const text of ['[LANG:screen.<name>]', '[FILE:a.txt]', '[FILE_UTF8:a.txt]', '[BASE64:a.txt]']) {
