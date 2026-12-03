@@ -296,6 +296,13 @@
           },
           "scope": "resource"
         },
+        "tooliumCucumber.resources.languagePreviewMaxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 150,
+          "description": "Maximum number of characters per translation in LANG hover previews.",
+          "scope": "resource"
+        },
         "tooliumCucumber.resources.referencePaths": {
           "type": "array",
           "items": {

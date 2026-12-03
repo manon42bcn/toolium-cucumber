@@ -97,6 +97,36 @@ test('previews explicit language ahead of CFG overrides and shows literal values
   }
 });
 
+test('previews LANG aliases and falls back from a missing configured language', async () => {
+  const translation = 'a'.repeat(160);
+  const resources = {
+    '/repo/acceptance/resources/language/sky.yaml': [
+      'screen:',
+      '  value-desc:',
+      `    es-cr: &description ${translation}`,
+      '    pt-br: *description',
+      '    en: Clear sky',
+      '  single:',
+      '    es-cr: Cielo'
+    ].join('\n'),
+    '/repo/acceptance/settings/toolium.cfg': '[TestExecution]\nlanguage = es-es'
+  };
+  async function hoverText(placeholder, maxLength) {
+    const f = fixture(placeholder, 1, undefined, resources);
+    if (maxLength !== undefined) f.settings.languagePreviewMaxLength = maxLength;
+    const { contents } = await f.hover.provideHover(f.document, { line: 0, character: 3 }, token);
+    return Array.isArray(contents) ? contents[0].value : '';
+  }
+  const fallback = await hoverText('[LANG:screen.value-desc]');
+  assert.ok(fallback.includes(`es-cr, pt-br: ${'a'.repeat(149)}…`));
+  assert.match(fallback, /en: Clear sky/);
+  assert.match(await hoverText('[LANG:screen.single]'), /es-cr: Cielo/);
+  assert.equal(await hoverText('[LANG:screen.value-desc::es-es]'), '');
+  const explicit = await hoverText('[LANG:screen.value-desc::pt-br]', 12);
+  assert.match(explicit, /pt-br: a{11}…/);
+  assert.doesNotMatch(explicit, /es-cr|en: Clear sky/);
+});
+
 test('resource definition navigation is registered only for reverse lookup in resource files', () => {
   const { definitions } = fixture();
   assert.equal(definitions.length, 1);

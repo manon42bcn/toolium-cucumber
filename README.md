@@ -369,10 +369,13 @@ When several equally specific destinations match, choose a file and line.
 Hover over a literal LANG, CONF, TOOLIUM, or POE reference to preview its
 value and source file. For LANG, an explicit suffix such as `::en` takes
 precedence over `[TestExecution] language` in the Toolium CFG files.
-`local-toolium.cfg` overrides `toolium.cfg` in the same directory. When the
-configured language cannot be inferred, the hover can list available
-translations. CONF shows matching scalar values per file, and POE shows
-the definitions from the matching local exports.
+`local-toolium.cfg` overrides `toolium.cfg` in the same directory. If the
+configured language is unavailable or cannot be inferred, the hover lists the
+available translations, grouping languages with identical text, including YAML
+aliases. An explicit language suffix requires an exact match.
+`tooliumCucumber.resources.languagePreviewMaxLength` limits each translation to
+150 characters by default. CONF shows matching scalar values per file, and POE
+shows the definitions from the matching local exports.
 
 | Reference | Destination |
 | --- | --- |
