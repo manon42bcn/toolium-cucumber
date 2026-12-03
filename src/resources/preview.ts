@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { isMap, isScalar, parseDocument } from 'yaml';
+import { isAlias, isMap, isScalar, parseDocument } from 'yaml';
 import { resourceConfiguration } from './paths';
 import { findResourceFiles, poeOptions } from './resources';
 import { poeEntries, referenceAt, resolveToolium, tooliumOptionValue } from './resolver';
@@ -7,6 +7,7 @@ import { jsonChild, jsonTree, yamlChild } from './tree';
 
 const languageTag = /^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$/i;
 const previewLimit = 8;
+const defaultLanguagePreviewLength = 150;
 
 /** Read the current editor contents and skip missing or unreadable resource files. */
 async function* resourceTexts(files: readonly vscode.Uri[], token: vscode.CancellationToken) {
@@ -47,8 +48,8 @@ async function configuredLanguage(source: vscode.Uri, token: vscode.Cancellation
 }
 
 /** Label a scalar with its source and cap the number of characters shown in a hover. */
-function previewLine(uri: vscode.Uri, value: string): string {
-  return `${vscode.workspace.asRelativePath(uri)} · ${value.length > 300 ? value.slice(0, 300) + '…' : value}`;
+function previewLine(uri: vscode.Uri, value: string, truncate = true): string {
+  return `${vscode.workspace.asRelativePath(uri)} · ${truncate && value.length > 300 ? value.slice(0, 300) + '…' : value}`;
 }
 
 /** Limit how many results fit in a hover. */
@@ -57,19 +58,44 @@ function limitPreviews(values: string[]): string[] {
 }
 
 /** Resolve the entire YAML path before reading a translation or listing language variants. */
-function languageValues(text: string, path: string[], language?: string): string[] {
+function languageValues(
+  text: string, path: string[], language: string | undefined, exact: boolean, maxLength: number
+): string[] {
   const document = parseDocument(text);
   if (document.errors.length) return [];
   let node: unknown = document.contents;
   for (const key of path) node = yamlChild(node, key)?.value;
-  if (language !== undefined) {
-    const value = yamlChild(node, language)?.value;
-    return isScalar(value) && value.value != null ? [`${language}: ${String(value.value) || '""'}`] : [];
+  function translation(value: unknown): string | undefined {
+    const scalar = isAlias(value) ? value.resolve(document) : value;
+    return isScalar(scalar) && scalar.value != null ? String(scalar.value) : undefined;
   }
-  if (isScalar(node) && node.value != null) return [String(node.value) || '""'];
+
+  function excerpt(value: string): string {
+    if (!value) return '""';
+    if (value.length <= maxLength) return value;
+    const characters = Array.from(value);
+    return characters.length > maxLength ? characters.slice(0, maxLength - 1).join('') + '…' : value;
+  }
+
+  if (language !== undefined) {
+    const selected = yamlChild(node, language);
+    if (selected || exact) {
+      const value = translation(selected?.value);
+      return value === undefined ? [] : [`${language}: ${excerpt(value)}`];
+    }
+  }
+  const scalar = translation(node);
+  if (scalar !== undefined) return [excerpt(scalar)];
   if (!isMap(node) || !node.items.every(({ key }) => isScalar(key) && languageTag.test(String(key.value)))) return [];
-  return node.items.flatMap(({ key, value }) =>
-    isScalar(key) && isScalar(value) && value.value != null ? [`${key.value}: ${String(value.value) || '""'}`] : []);
+  const languagesByValue = new Map<string, string[]>();
+  for (const { key, value } of node.items) {
+    const translated = translation(value);
+    if (!isScalar(key) || translated === undefined) continue;
+    const languages = languagesByValue.get(translated);
+    if (languages) languages.push(String(key.value));
+    else languagesByValue.set(translated, [String(key.value)]);
+  }
+  return [...languagesByValue].map(([value, languages]) => `${languages.join(', ')}: ${excerpt(value)}`);
 }
 
 /** Resolve an exact JSON path and display its scalar without expanding an entire configuration object. */
@@ -93,7 +119,11 @@ export async function resourcePreview(
   const explicit = kind === 'LANG' && value.includes('::');
   const language = kind === 'LANG' ? (explicit ? path.at(-1) : await configuredLanguage(source, token)) : undefined;
   const key = explicit ? path.slice(0, -1) : path;
-  const config = kind === 'POE' ? poeOptions(vscode.workspace.getConfiguration(resourceConfiguration, source)) : undefined;
+  const settings = vscode.workspace.getConfiguration(resourceConfiguration, source);
+  const config = kind === 'POE' ? poeOptions(settings) : undefined;
+  const configuredLength = settings.get('languagePreviewMaxLength', defaultLanguagePreviewLength);
+  const maxLength = Number.isSafeInteger(configuredLength) && configuredLength > 0
+    ? configuredLength : defaultLanguagePreviewLength;
   const files = await findResourceFiles(source, kind, token);
   const previews = new Set<string>();
   let bestPriority = Infinity;
@@ -111,11 +141,12 @@ export async function resourcePreview(
         values.push(definition || '""');
       }
     } else {
-      values.push(...(kind === 'LANG' ? languageValues(text, key, language) : configurationValues(text, key)));
+      values.push(...(kind === 'LANG'
+        ? languageValues(text, key, language, explicit, maxLength) : configurationValues(text, key)));
     }
     for (const preview of values) {
       if (previews.size > previewLimit) break;
-      previews.add(previewLine(uri, preview));
+      previews.add(previewLine(uri, preview, kind !== 'LANG'));
     }
     // A later POEditor file may contain a better-priority prefix.
     if (kind !== 'POE' && previews.size > previewLimit) break;

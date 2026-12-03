@@ -9,6 +9,10 @@ import { filePathSegments, referenceAt, resolveJson, resolvePoe, resolveToolium,
 
 const resourceAtCursorContext = 'tooliumCucumber.hasResourceAtCursor';
 
+export const editorLinkSelector: vscode.DocumentSelector = [
+  { language: 'gherkin', scheme: 'file' }, { language: 'python', scheme: 'file' }
+];
+
 /** Identify editors that support direct resource navigation. */
 function isResourceSource(document: vscode.TextDocument): boolean {
   return ['python', 'gherkin', 'feature'].includes(document.languageId) || document.uri.path.endsWith('.feature');
@@ -119,33 +123,39 @@ export function registerResourceNavigation(context: vscode.ExtensionContext): vo
     vscode.workspace.onDidChangeWorkspaceFolders(refreshResourceContext),
     vscode.commands.registerCommand('toolium-cucumber.openResource', openResource),
     vscode.languages.registerHoverProvider(selector, {
-      /** Preview a literal resource and retain the direct navigation link. */
+      /** Preview the resource and supply a link where editor links are unavailable. */
       async provideHover(document, position, token) {
-        const ref = referenceAt(document.lineAt(position.line).text, position.character);
+        const line = document.lineAt(position.line).text;
+        const ref = referenceAt(line, position.character);
         if (!ref || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
-        const request = JSON.stringify([{
-          uri: document.uri.toString(), line: position.line, character: ref.start,
-          version: document.version, text: document.lineAt(position.line).text.slice(ref.start, ref.end)
-        }]);
-        // VS Code can decode the command query again before parsing the JSON.
-        const args = encodeURIComponent(request.replace(/%/g, '\\u0025'));
-        const markdown = new vscode.MarkdownString(
-          `[Open resource](command:toolium-cucumber.openResource?${args})`);
-        markdown.isTrusted = { enabledCommands: ['toolium-cucumber.openResource'] };
-        const range = new vscode.Range(position.line, ref.start, position.line, ref.end);
-        if (ref.value.includes('<')) return new vscode.Hover(markdown, range);
-        try {
-          const values = await resourcePreview(document.uri, ref, token);
-          if (token.isCancellationRequested) return;
-          if (values.length) {
-            const preview = new vscode.MarkdownString();
-            preview.appendText(values.join('\n\n'));
-            return new vscode.Hover([preview, markdown], range);
-          }
-        } catch {
-          // A failed preview should still offer direct navigation.
+        const editorLinkAvailable = vscode.languages.match(editorLinkSelector, document) > 0
+          && vscode.workspace.getConfiguration('editor', document).get('links', true);
+        let link: vscode.MarkdownString | undefined;
+        if (!editorLinkAvailable) {
+          const request = JSON.stringify([{
+            uri: document.uri.toString(), line: position.line, character: ref.start,
+            version: document.version, text: line.slice(ref.start, ref.end)
+          }]);
+          // VS Code can decode the command query again before parsing the JSON.
+          const args = encodeURIComponent(request.replace(/%/g, '\\u0025'));
+          link = new vscode.MarkdownString(`[Open resource](command:toolium-cucumber.openResource?${args})`);
+          link.isTrusted = { enabledCommands: ['toolium-cucumber.openResource'] };
         }
-        return token.isCancellationRequested ? undefined : new vscode.Hover(markdown, range);
+        const range = new vscode.Range(position.line, ref.start, position.line, ref.end);
+        if (!ref.value.includes('<')) {
+          try {
+            const values = await resourcePreview(document.uri, ref, token);
+            if (token.isCancellationRequested) return;
+            if (values.length) {
+              const preview = new vscode.MarkdownString();
+              preview.appendText(values.join('\n\n'));
+              return new vscode.Hover(link ? [preview, link] : preview, range);
+            }
+          } catch {
+            // Navigation is available even if a preview fails.
+          }
+        }
+        return link && !token.isCancellationRequested ? new vscode.Hover(link, range) : undefined;
       }
     }),
     vscode.languages.registerCompletionItemProvider(selector, completionProvider, ':', '.')
