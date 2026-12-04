@@ -23,7 +23,38 @@
     }
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "tooliumCucumber",
+          "title": "Test Profiles",
+          "icon": "img/t-corchetes.svg"
+        }
+      ]
+    },
+    "views": {
+      "tooliumCucumber": [
+        {
+          "id": "tooliumCucumber.executionProfiles",
+          "name": "Test Profiles",
+          "icon": "img/t-corchetes.svg",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "tooliumCucumber.executionProfiles",
+        "contents": "[Select Test Environment and Language](command:toolium-cucumber.selectTestExecutionProfile)"
+      }
+    ],
     "commands": [
+      {
+        "command": "toolium-cucumber.selectTestExecutionProfile",
+        "title": "Toolium Cucumber: Select Test Environment and Language",
+        "icon": "$(settings-gear)",
+        "enablement": "isWorkspaceTrusted"
+      },
       {
         "command": "toolium-cucumber.showScenarioResults",
         "title": "Toolium Cucumber: Show Scenario Results"
@@ -84,6 +115,33 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
+        "tooliumCucumber.execution.profileFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Workspace-relative CFG file read and updated by the test profile selector. Leave blank to discover local-toolium.cfg in the configured Toolium folders."
+        },
+        "tooliumCucumber.execution.profiles": {
+          "type": "array",
+          "default": [],
+          "scope": "resource",
+          "description": "Selectable environment and language pairs for the local Toolium configuration.",
+          "items": {
+            "type": "object",
+            "required": ["environment", "language"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "tags": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "description": "Optional reference tags displayed and searchable in the profile picker."
+              },
+              "environment": { "type": "string", "minLength": 1 },
+              "language": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
         "tooliumCucumber.formatter.jiraStoryLineLength": {
           "type": "integer",
           "default": 120,
@@ -384,6 +442,13 @@
         {
           "command": "toolium-cucumber.behaveFormatterPath",
           "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "toolium-cucumber.selectTestExecutionProfile",
+          "when": "isWorkspaceTrusted && editorLangId == gherkin",
+          "group": "navigation"
         }
       ],
       "editor/context": [
