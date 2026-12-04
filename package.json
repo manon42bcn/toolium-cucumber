@@ -1,6 +1,7 @@
 {
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
+  "icon": "img/icon.png",
   "description": "Gherkin editing for Toolium projects",
   "version": "1.1.2-dev.0",
   "publisher": "manon42bcn",
