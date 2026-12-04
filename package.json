@@ -2,7 +2,7 @@
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
-  "version": "1.0.2-dev.0",
+  "version": "1.1.0-dev.0",
   "publisher": "manon42bcn",
   "repository": {
     "type": "git",
@@ -182,12 +182,26 @@
           "description": "Named file filters shown in the File Filters view.",
           "items": {
             "type": "object",
-            "required": ["name", "baseFolder", "filter"],
+            "required": [
+              "name",
+              "baseFolder",
+              "filter"
+            ],
             "additionalProperties": false,
             "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "baseFolder": { "type": "string", "description": "Folder relative to the workspace root." },
-              "filter": { "type": "string", "minLength": 1, "description": "Glob matched against file names or paths relative to the base folder." }
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "baseFolder": {
+                "type": "string",
+                "description": "Folder relative to the workspace root."
+              },
+              "filter": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Glob matched against file names or paths relative to the base folder."
+              }
             }
           }
         },
@@ -216,17 +230,31 @@
           "description": "Selectable environment and language pairs for the local Toolium configuration.",
           "items": {
             "type": "object",
-            "required": ["environment", "language"],
+            "required": [
+              "environment",
+              "language"
+            ],
             "additionalProperties": false,
             "properties": {
-              "label": { "type": "string" },
+              "label": {
+                "type": "string"
+              },
               "tags": {
                 "type": "array",
-                "items": { "type": "string", "minLength": 1 },
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
                 "description": "Optional reference tags displayed and searchable in the profile picker."
               },
-              "environment": { "type": "string", "minLength": 1 },
-              "language": { "type": "string", "minLength": 1 }
+              "environment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         },
