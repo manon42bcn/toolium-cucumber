@@ -1,0 +1,77 @@
+name: Publish to Visual Studio Marketplace
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable GitHub release tag to publish (for example, v1.0.2)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      (github.event_name == 'release' && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+    steps:
+      - name: Download and verify the stable release VSIX
+        id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a stable tag in vMAJOR.MINOR.PATCH format.'
+            exit 1
+          fi
+          if [[ "$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" != false ]]; then
+            echo 'Expected a published stable GitHub release.'
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          asset="toolium-cucumber-$version.vsix"
+          gh release download "$RELEASE_TAG" --pattern "$asset" --dir "$RUNNER_TEMP"
+          vsix="$RUNNER_TEMP/$asset"
+          python3 - "$vsix" "$version" <<'PY'
+          import json
+          import sys
+          import zipfile
+
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              manifest = json.loads(archive.read('extension/package.json'))
+          if (manifest.get('publisher'), manifest.get('name'), manifest.get('version')) != (
+              'manon42bcn', 'toolium-cucumber', sys.argv[2]
+          ):
+              raise SystemExit('The VSIX identity or version does not match the stable release.')
+          PY
+          echo "path=$vsix" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Publish the release VSIX
+        env:
+          VSIX_PATH: ${{ steps.asset.outputs.path }}
+        run: npm exec -- vsce publish --oidc --skip-duplicate --packagePath "$VSIX_PATH"

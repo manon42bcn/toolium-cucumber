@@ -195,8 +195,26 @@ an already published release. If `dev` advanced independently, synchronize the
 stable commit and update the version and changelog via a reviewed PR. Keep
 promotion PRs sequential until the previous release has synchronized `dev`.
 
+## Publish to Visual Studio Marketplace
+
+Create a Trusted Publishing policy for the Marketplace publisher
+`manon42bcn` with repository owner `manon42bcn`, repository
+`toolium-cucumber`, workflow `publish.yml`, and an empty environment.
+GitHub Actions exchanges its OIDC token for a short-lived Marketplace
+credential.
+
+Publishing a stable GitHub release automatically publishes the same tested
+VSIX asset to the Marketplace. The Marketplace workflow checks the asset's
+publisher, extension name, and version against the release. It skips versions
+already published to the Marketplace. Marketplace failures can be retried
+independently of the GitHub release.
+
+To publish an existing stable release, open **Actions → Publish to Visual
+Studio Marketplace → Run workflow**, select `main`, and enter the tag.
+
 ## References
 
 - [Git annotated tags](https://git-scm.com/docs/git-tag)
 - [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create)
 - [Semantic Versioning](https://semver.org/)
+- [Visual Studio Marketplace Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing)
