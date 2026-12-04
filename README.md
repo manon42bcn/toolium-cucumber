@@ -349,11 +349,32 @@ Open **Test Profiles** in the Activity Bar and expand **Output** to browse
 logs and artifacts under `acceptance/_output`. Select a file to open it in
 VS Code, or use the refresh button if a new file has not appeared yet.
 
+Use the search icon in either view to find a file by name or path, including
+in collapsed subfolders. **Features** searches `.feature` files, while
+**Output** searches all files under its configured folder.
+
 If you opened a parent folder in VS Code, set a path relative to that folder:
 
 ```json
 "tooliumCucumber.execution.outputPath": "aura-tests/acceptance/_output"
 ```
+
+### Create file filters
+
+Add reusable filters to **File Filters** in the **Test Profiles** sidebar:
+
+```json
+"tooliumCucumber.execution.fileFilters": [
+  { "name": "Python", "baseFolder": "var", "filter": "*.py" },
+  { "name": "Logs", "baseFolder": "aura-tests/acceptance/_output", "filter": "**/*.log" }
+]
+```
+
+Each `baseFolder` is relative to the workspace folder. A pattern such as
+`*.py` matches file names in that folder and its subfolders. A pattern such
+as `steps/**/*.py` matches paths relative to `baseFolder`. Expand a filter to
+browse its folders or use the search icon to find a matching file by name
+or path.
 
 ### View Scenario Results
 
