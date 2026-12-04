@@ -3,7 +3,7 @@
   "displayName": "Toolium Cucumber",
   "icon": "img/icon.png",
   "description": "Gherkin editing for Toolium projects",
-  "version": "1.1.2",
+  "version": "1.1.3-dev.0",
   "publisher": "manon42bcn",
   "repository": {
     "type": "git",
