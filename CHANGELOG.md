@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 1.1.1 - 2026-12-04
 
 No changelog entries.
