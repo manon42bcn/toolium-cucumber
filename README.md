@@ -334,7 +334,16 @@ With the setting empty, the selector looks for `local-toolium.cfg` in
 `tooliumCucumber.resources.tooliumPaths`, offers a choice when several match,
 and creates the local file beside `toolium.cfg` if needed.
 
-### Browse execution output
+### Browse features and execution output
+
+Open **Test Profiles** in the Activity Bar and expand **Features** to browse
+subfolders and `.feature` files under `acceptance/features`. Select a feature
+to open it in the editor. If you opened a parent folder in VS Code, configure
+the path relative to that folder:
+
+```json
+"tooliumCucumber.execution.featuresPath": "aura-tests/acceptance/features"
+```
 
 Open **Test Profiles** in the Activity Bar and expand **Output** to browse
 logs and artifacts under `acceptance/_output`. Select a file to open it in

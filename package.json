@@ -41,6 +41,12 @@
           "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
         },
         {
+          "id": "tooliumCucumber.executionFeatures",
+          "name": "Features",
+          "icon": "img/t-corchetes.svg",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
           "id": "tooliumCucumber.executionOutput",
           "name": "Output",
           "icon": "img/t-corchetes.svg",
@@ -54,11 +60,20 @@
         "contents": "[Select Test Environment and Language](command:toolium-cucumber.selectTestExecutionProfile)"
       },
       {
+        "view": "tooliumCucumber.executionFeatures",
+        "contents": "No feature files found. The default folder is acceptance/features. [Configure Features Folder](command:workbench.action.openSettings?%5B%22tooliumCucumber.execution.featuresPath%22%5D)"
+      },
+      {
         "view": "tooliumCucumber.executionOutput",
         "contents": "No output files yet. The default folder is acceptance/_output. [Configure Output Folder](command:workbench.action.openSettings?%5B%22tooliumCucumber.execution.outputPath%22%5D)"
       }
     ],
     "commands": [
+      {
+        "command": "toolium-cucumber.refreshExecutionFeatures",
+        "title": "Toolium Cucumber: Refresh Features",
+        "icon": "$(refresh)"
+      },
       {
         "command": "toolium-cucumber.refreshExecutionOutput",
         "title": "Toolium Cucumber: Refresh Execution Output",
@@ -130,6 +145,12 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
+        "tooliumCucumber.execution.featuresPath": {
+          "type": "string",
+          "default": "acceptance/features",
+          "scope": "resource",
+          "description": "Workspace-relative folder shown in the Features view."
+        },
         "tooliumCucumber.execution.outputPath": {
           "type": "string",
           "default": "acceptance/_output",
@@ -440,6 +461,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "toolium-cucumber.refreshExecutionFeatures",
+          "when": "view == tooliumCucumber.executionFeatures",
+          "group": "navigation"
+        },
         {
           "command": "toolium-cucumber.refreshExecutionOutput",
           "when": "view == tooliumCucumber.executionOutput",
