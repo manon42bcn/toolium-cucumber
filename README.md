@@ -336,6 +336,9 @@ and creates the local file beside `toolium.cfg` if needed.
 
 ### View Scenario Results
 
+While a Behave launch is active, the VS Code status bar shows an animated
+indicator. The live results view also shows activity while waiting for results.
+
 When the configured Behave launch starts, Toolium Cucumber opens
 **Scenario Results** beside the editor and updates it as Behave records
 results. The tab lists steps in execution order and groups Outline results
@@ -344,9 +347,11 @@ and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
 
-For a launch using `scenarioTarget`, add `"--no-skipped"` to the Behave
-arguments to omit scenarios excluded by selection. Selecting a Scenario
-Outline still targets all its Examples rows.
+When the launch targets one scenario by line (for example via
+`scenarioTarget`), the live view shows only that scenario or all its
+Examples rows if it is an outline. Feature launches and saved reports show
+all recorded scenarios. Add `"--no-skipped"` to the Behave arguments to omit
+scenarios excluded by selection from Behave's output as well.
 
 Use **Only Failures** to hide scenarios and Examples rows without a failure.
 **Next Failure** jumps to the next failed step or scenario error and wraps

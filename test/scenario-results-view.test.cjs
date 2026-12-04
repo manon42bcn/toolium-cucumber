@@ -56,7 +56,7 @@ test('follows a running step and retains partial results when the user cancels t
   const session = { id: 'synthetic', configuration: {
     module: 'behave',
     cwd: resolve('invented'),
-    args: ['-f', 'toolium_cucumber_results:ResultsFormatter', '-o', 'results.jsonl']
+    args: ['sky.feature:4', '-f', 'toolium_cucumber_results:ResultsFormatter', '-o', 'results.jsonl']
   } };
   try {
     assert.equal(trackerFactory.createDebugAdapterTracker(session), undefined);
@@ -78,11 +78,16 @@ test('follows a running step and retains partial results when the user cancels t
     assert.equal(terminalHidden, 1);
     output = [
       { event: 'runStarted', version: 1 },
-      { event: 'scenarioStarted', scenarioId: 1, name: 'Watch the sky' },
+      { event: 'scenarioStarted', scenarioId: 3, name: 'Unselected scenario', location: { file, line: 2 } },
+      { event: 'scenarioFinished', scenarioId: 3, status: 'skipped' },
+      { event: 'scenarioStarted', scenarioId: 1, name: 'Watch the sky', location: { file, line: 8 },
+        example: { name: 'Watch the sky outline', location: { file, line: 4 }, rowLine: 8 } },
       { event: 'step', scenarioId: 1, stepId: 1, keyword: 'When', name: 'I wait' },
       { event: 'stepStarted', scenarioId: 1, stepId: 1 },
       { event: 'step', scenarioId: 1, stepId: 2, keyword: 'Then', name: 'I see a star', location: { file, line: 4 } },
-      { event: 'stepFinished', scenarioId: 1, stepId: 2, status: 'failed', error: 'Unexpected cloud' }
+      { event: 'stepFinished', scenarioId: 1, stepId: 2, status: 'failed', error: 'Unexpected cloud' },
+      { event: 'scenarioStarted', scenarioId: 2, name: 'Watch the sunrise', location: { file, line: 9 },
+        example: { name: 'Watch the sky outline', location: { file, line: 4 }, rowLine: 9 } }
     ].map((event) => JSON.stringify(event)).join('\n') + '\n';
     await waitForHtml(panel, /class="status running"/);
     assert.ok(panel.webview.html.includes(`const viewId = "${viewId}"`));
@@ -90,6 +95,8 @@ test('follows a running step and retains partial results when the user cancels t
     await terminate(session);
     assert.match(panel.webview.html, /Cancelled/);
     assert.match(panel.webview.html, /When I wait/);
+    assert.match(panel.webview.html, /Watch the sunrise/);
+    assert.doesNotMatch(panel.webview.html, /Unselected scenario/);
     assert.doesNotMatch(panel.webview.html, /class="status running"/);
     const nonce = /<script nonce="([^"]+)"/.exec(panel.webview.html)[1];
     await handleAction({ action: 'location', index: 0, nonce: 'stale' });
@@ -101,14 +108,18 @@ test('follows a running step and retains partial results when the user cancels t
     assert.equal(terminalShown, true);
 
     hideTerminalOnStart = false;
-    const visibleTracker = trackerFactory.createDebugAdapterTracker(session);
+    const featureSession = { ...session, configuration: { ...session.configuration,
+      args: ['sky.feature', ...session.configuration.args.slice(1)] } };
+    const visibleTracker = trackerFactory.createDebugAdapterTracker(featureSession);
     visibleTracker.onWillStartSession();
     visibleTracker.onDidSendMessage({ type: 'request', command: 'runInTerminal', seq: 4 });
     visibleTracker.onWillReceiveMessage({ type: 'response', command: 'runInTerminal', request_seq: 4,
       success: true, body: { shellProcessId: 42 } });
     await delay(0);
     assert.equal(terminalHidden, 1);
-    await terminate(session);
+    output += '{"event":"runFinished"}\n';
+    await waitForHtml(panel, /Unselected scenario/);
+    await terminate(featureSession);
   } finally {
     for (const subscription of context.subscriptions) {
       subscription.dispose?.();

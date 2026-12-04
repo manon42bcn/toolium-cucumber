@@ -14,6 +14,33 @@ function collection(parent) {
   };
 }
 
+test('shows progress for Behave launches until the last session stops', () => {
+  let start, terminate;
+  const status = { visible: false, show() { this.visible = true; }, hide() { this.visible = false; } };
+  const { registerScenarioProgress } = loadWithVscode('../scenario-progress', {
+    StatusBarAlignment: { Left: 1 },
+    window: { createStatusBarItem: () => status },
+    debug: {
+      onDidStartDebugSession(fn) { start = fn; },
+      onDidTerminateDebugSession(fn) { terminate = fn; }
+    }
+  });
+  registerScenarioProgress({ subscriptions: [] });
+  const first = { id: 'one', name: 'Local', type: 'debugpy', configuration: { request: 'launch', module: 'behave' } };
+  const second = { ...first, id: 'two' };
+  start({ ...first, id: 'other', configuration: { request: 'launch', module: 'pytest' } });
+  assert.equal(status.visible, false);
+  start(first);
+  assert.equal(status.visible, true);
+  assert.match(status.text, /sync~spin/);
+  start(second);
+  assert.match(status.text, /2 Behave sessions/);
+  terminate(first);
+  assert.equal(status.visible, true);
+  terminate(second);
+  assert.equal(status.visible, false);
+});
+
 test('registers feature and scenario gutter controls and launches a whole feature once', async () => {
   const folder = { uri: uri('/invented') };
   const file = uri('/invented/features/sky.feature');

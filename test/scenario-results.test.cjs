@@ -4,6 +4,13 @@ const { resolve } = require('node:path');
 const { Script } = require('node:vm');
 const { readScenarioResults, scenarioResultsHtml } = require('../out/scenario-results');
 
+test('shows an activity indicator only while the results session is running', () => {
+  assert.match(scenarioResultsHtml([], 'running'), /class="run-spinner" aria-hidden="true"/);
+  for (const state of ['finished', 'cancelled', 'interrupted']) {
+    assert.doesNotMatch(scenarioResultsHtml([], state), /class="run-spinner"/);
+  }
+});
+
 test('groups outline rows by location and renders steps in declaration order as plain text', () => {
   const location = { file: resolve('invented', 'cart.feature'), line: 3 };
   const standardRow = { ...location, line: 8 };
