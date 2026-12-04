@@ -334,6 +334,18 @@ With the setting empty, the selector looks for `local-toolium.cfg` in
 `tooliumCucumber.resources.tooliumPaths`, offers a choice when several match,
 and creates the local file beside `toolium.cfg` if needed.
 
+### Browse execution output
+
+Open **Test Profiles** in the Activity Bar and expand **Output** to browse
+logs and artifacts under `acceptance/_output`. Select a file to open it in
+VS Code, or use the refresh button if a new file has not appeared yet.
+
+If you opened a parent folder in VS Code, set a path relative to that folder:
+
+```json
+"tooliumCucumber.execution.outputPath": "aura-tests/acceptance/_output"
+```
+
 ### View Scenario Results
 
 While a Behave launch is active, the VS Code status bar shows an animated

@@ -15,6 +15,7 @@ import { registerScenarioProgress } from './scenario-progress';
 import { pickLaunchDirectory } from './launch-directory';
 import { registerScenarioTesting } from './scenario-testing';
 import { registerTestExecutionProfiles } from './execution-profiles';
+import { registerExecutionOutput } from './execution-output';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -133,6 +134,7 @@ function completionSnippet(suggestion: StepSuggestion, separator: string, litera
 /** Register Gherkin providers, commands, and document lifecycle handlers. */
 export function activate(context: vscode.ExtensionContext): void {
   registerTestExecutionProfiles(context);
+  registerExecutionOutput(context);
   registerResourceNavigation(context);
   registerScenarioResultsView(context);
   registerScenarioProgress(context);
