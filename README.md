@@ -301,7 +301,85 @@ line numbers. `runFinished` marks formatter teardown. Behave continues to
 apply the project's hooks, filters, and skip rules and print its normal
 terminal output using the existing terminal formatter.
 
+### Switch the local test environment and language
+
+Configure reusable environment and language pairs in VS Code settings:
+
+```json
+"tooliumCucumber.execution.profiles": [
+  { "label": "QA Spain", "environment": "qa", "language": "es-es", "tags": ["es_stb", "ap_stb"] },
+  { "label": "Staging Brazil", "environment": "staging", "language": "pt-br" }
+]
+```
+
+Optional `tags` appear in the picker and can be used to search for a profile.
+They are reference labels for the picker. Behave tag filtering is configured
+separately in the launch arguments.
+
+Open **Test Profiles** in the VS Code Activity Bar and select **Select Test Environment
+and Language** in the sidebar. You can also use the gear in a feature editor
+or run **Toolium Cucumber: Select Test Environment and Language** from the
+Command Palette. The picker shows the current environment and language from
+the selected CFG. Choosing a preset updates the same file under
+`[TestExecution]`.
+
+To select a specific CFG, set `tooliumCucumber.execution.profileFile` to a
+path relative to the workspace folder:
+
+```json
+"tooliumCucumber.execution.profileFile": "aura-tests/acceptance/settings/local-toolium.cfg"
+```
+
+With the setting empty, the selector looks for `local-toolium.cfg` in
+`tooliumCucumber.resources.tooliumPaths`, offers a choice when several match,
+and creates the local file beside `toolium.cfg` if needed.
+
+### Browse features and execution output
+
+Open **Test Profiles** in the Activity Bar and expand **Features** to browse
+subfolders and `.feature` files under `acceptance/features`. Select a feature
+to open it in the editor. If you opened a parent folder in VS Code, configure
+the path relative to that folder:
+
+```json
+"tooliumCucumber.execution.featuresPath": "aura-tests/acceptance/features"
+```
+
+Open **Test Profiles** in the Activity Bar and expand **Output** to browse
+logs and artifacts under `acceptance/_output`. Select a file to open it in
+VS Code, or use the refresh button if a new file has not appeared yet.
+
+Use the search icon in either view to find a file by name or path, including
+in collapsed subfolders. **Features** searches `.feature` files, while
+**Output** searches all files under its configured folder.
+
+If you opened a parent folder in VS Code, set a path relative to that folder:
+
+```json
+"tooliumCucumber.execution.outputPath": "aura-tests/acceptance/_output"
+```
+
+### Create file filters
+
+Add reusable filters to **File Filters** in the **Test Profiles** sidebar:
+
+```json
+"tooliumCucumber.execution.fileFilters": [
+  { "name": "Python", "baseFolder": "var", "filter": "*.py" },
+  { "name": "Logs", "baseFolder": "aura-tests/acceptance/_output", "filter": "**/*.log" }
+]
+```
+
+Each `baseFolder` is relative to the workspace folder. A pattern such as
+`*.py` matches file names in that folder and its subfolders. A pattern such
+as `steps/**/*.py` matches paths relative to `baseFolder`. Expand a filter to
+browse its folders or use the search icon to find a matching file by name
+or path.
+
 ### View Scenario Results
+
+While a Behave launch is active, the VS Code status bar shows an animated
+indicator. The live results view also shows activity while waiting for results.
 
 When the configured Behave launch starts, Toolium Cucumber opens
 **Scenario Results** beside the editor and updates it as Behave records
@@ -311,9 +389,11 @@ and available failure details. Stopping the debugger preserves results
 already recorded. The view distinguishes completed, cancelled, and
 interrupted runs.
 
-For a launch using `scenarioTarget`, add `"--no-skipped"` to the Behave
-arguments to omit scenarios excluded by selection. Selecting a Scenario
-Outline still targets all its Examples rows.
+When the launch targets one scenario by line (for example via
+`scenarioTarget`), the live view shows only that scenario or all its
+Examples rows if it is an outline. Feature launches and saved reports show
+all recorded scenarios. Add `"--no-skipped"` to the Behave arguments to omit
+scenarios excluded by selection from Behave's output as well.
 
 Use **Only Failures** to hide scenarios and Examples rows without a failure.
 **Next Failure** jumps to the next failed step or scenario error and wraps

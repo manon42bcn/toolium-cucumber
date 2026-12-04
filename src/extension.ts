@@ -11,8 +11,11 @@ import { placeholderMatches, referenceAt } from './resources/resolver';
 import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { FeatureFormattingOptions, formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
+import { registerScenarioProgress } from './scenario-progress';
 import { pickLaunchDirectory } from './launch-directory';
 import { registerScenarioTesting } from './scenario-testing';
+import { registerTestExecutionProfiles } from './execution-profiles';
+import { registerExecutionDirectories } from './execution-directories';
 
 const language = 'gherkin';
 const diagnosticDelay = 200;
@@ -130,8 +133,11 @@ function completionSnippet(suggestion: StepSuggestion, separator: string, litera
 
 /** Register Gherkin providers, commands, and document lifecycle handlers. */
 export function activate(context: vscode.ExtensionContext): void {
+  registerTestExecutionProfiles(context);
+  registerExecutionDirectories(context);
   registerResourceNavigation(context);
   registerScenarioResultsView(context);
+  registerScenarioProgress(context);
   const diagnostics = vscode.languages.createDiagnosticCollection(language);
   const stepCoverageDiagnostics = vscode.languages.createDiagnosticCollection('toolium-cucumber-step-index');
   const stepIndex = new StepIndex(context.extensionPath);

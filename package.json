@@ -2,7 +2,7 @@
   "name": "toolium-cucumber",
   "displayName": "Toolium Cucumber",
   "description": "Gherkin editing for Toolium projects",
-  "version": "1.0.1",
+  "version": "1.1.0-dev.0",
   "publisher": "manon42bcn",
   "repository": {
     "type": "git",
@@ -23,7 +23,98 @@
     }
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "tooliumCucumber",
+          "title": "Test Profiles",
+          "icon": "img/t-corchetes.svg"
+        }
+      ]
+    },
+    "views": {
+      "tooliumCucumber": [
+        {
+          "id": "tooliumCucumber.executionProfiles",
+          "name": "Test Profiles",
+          "icon": "img/t-corchetes.svg",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "id": "tooliumCucumber.executionFeatures",
+          "name": "Features",
+          "icon": "img/t-corchetes.svg",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "id": "tooliumCucumber.executionOutput",
+          "name": "Output",
+          "icon": "img/t-corchetes.svg",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "id": "tooliumCucumber.executionFileFilters",
+          "name": "File Filters",
+          "icon": "img/t-corchetes.svg",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "tooliumCucumber.executionProfiles",
+        "contents": "[Select Test Environment and Language](command:toolium-cucumber.selectTestExecutionProfile)"
+      },
+      {
+        "view": "tooliumCucumber.executionFeatures",
+        "contents": "No feature files found. The default folder is acceptance/features. [Configure Features Folder](command:workbench.action.openSettings?%5B%22tooliumCucumber.execution.featuresPath%22%5D)"
+      },
+      {
+        "view": "tooliumCucumber.executionOutput",
+        "contents": "No output files yet. The default folder is acceptance/_output. [Configure Output Folder](command:workbench.action.openSettings?%5B%22tooliumCucumber.execution.outputPath%22%5D)"
+      },
+      {
+        "view": "tooliumCucumber.executionFileFilters",
+        "contents": "[Configure File Filters](command:workbench.action.openSettings?%5B%22tooliumCucumber.execution.fileFilters%22%5D)"
+      }
+    ],
     "commands": [
+      {
+        "command": "toolium-cucumber.searchExecutionFileFilters",
+        "title": "Toolium Cucumber: Search File Filters",
+        "icon": "$(search)"
+      },
+      {
+        "command": "toolium-cucumber.refreshExecutionFileFilters",
+        "title": "Toolium Cucumber: Refresh File Filters",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "toolium-cucumber.searchExecutionFeatures",
+        "title": "Toolium Cucumber: Search Features",
+        "icon": "$(search)"
+      },
+      {
+        "command": "toolium-cucumber.searchExecutionOutput",
+        "title": "Toolium Cucumber: Search Output",
+        "icon": "$(search)"
+      },
+      {
+        "command": "toolium-cucumber.refreshExecutionFeatures",
+        "title": "Toolium Cucumber: Refresh Features",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "toolium-cucumber.refreshExecutionOutput",
+        "title": "Toolium Cucumber: Refresh Execution Output",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "toolium-cucumber.selectTestExecutionProfile",
+        "title": "Toolium Cucumber: Select Test Environment and Language",
+        "icon": "$(settings-gear)",
+        "enablement": "isWorkspaceTrusted"
+      },
       {
         "command": "toolium-cucumber.showScenarioResults",
         "title": "Toolium Cucumber: Show Scenario Results"
@@ -84,6 +175,89 @@
     "configuration": {
       "title": "Toolium Cucumber",
       "properties": {
+        "tooliumCucumber.execution.fileFilters": {
+          "type": "array",
+          "default": [],
+          "scope": "resource",
+          "description": "Named file filters shown in the File Filters view.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "baseFolder",
+              "filter"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "baseFolder": {
+                "type": "string",
+                "description": "Folder relative to the workspace root."
+              },
+              "filter": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Glob matched against file names or paths relative to the base folder."
+              }
+            }
+          }
+        },
+        "tooliumCucumber.execution.featuresPath": {
+          "type": "string",
+          "default": "acceptance/features",
+          "scope": "resource",
+          "description": "Workspace-relative folder shown in the Features view."
+        },
+        "tooliumCucumber.execution.outputPath": {
+          "type": "string",
+          "default": "acceptance/_output",
+          "scope": "resource",
+          "description": "Workspace-relative folder shown in the Output view for test logs and artifacts."
+        },
+        "tooliumCucumber.execution.profileFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Workspace-relative CFG file read and updated by the test profile selector. Leave blank to discover local-toolium.cfg in the configured Toolium folders."
+        },
+        "tooliumCucumber.execution.profiles": {
+          "type": "array",
+          "default": [],
+          "scope": "resource",
+          "description": "Selectable environment and language pairs for the local Toolium configuration.",
+          "items": {
+            "type": "object",
+            "required": [
+              "environment",
+              "language"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Optional reference tags displayed and searchable in the profile picker."
+              },
+              "environment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "tooliumCucumber.formatter.jiraStoryLineLength": {
           "type": "integer",
           "default": 120,
@@ -360,6 +534,38 @@
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "toolium-cucumber.searchExecutionFileFilters",
+          "when": "view == tooliumCucumber.executionFileFilters",
+          "group": "navigation@1"
+        },
+        {
+          "command": "toolium-cucumber.refreshExecutionFileFilters",
+          "when": "view == tooliumCucumber.executionFileFilters",
+          "group": "navigation"
+        },
+        {
+          "command": "toolium-cucumber.searchExecutionFeatures",
+          "when": "view == tooliumCucumber.executionFeatures",
+          "group": "navigation@1"
+        },
+        {
+          "command": "toolium-cucumber.searchExecutionOutput",
+          "when": "view == tooliumCucumber.executionOutput",
+          "group": "navigation@1"
+        },
+        {
+          "command": "toolium-cucumber.refreshExecutionFeatures",
+          "when": "view == tooliumCucumber.executionFeatures",
+          "group": "navigation"
+        },
+        {
+          "command": "toolium-cucumber.refreshExecutionOutput",
+          "when": "view == tooliumCucumber.executionOutput",
+          "group": "navigation"
+        }
+      ],
       "commandPalette": [
         {
           "command": "toolium-cucumber.scenarioName",
@@ -384,6 +590,13 @@
         {
           "command": "toolium-cucumber.behaveFormatterPath",
           "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "toolium-cucumber.selectTestExecutionProfile",
+          "when": "isWorkspaceTrusted && editorLangId == gherkin",
+          "group": "navigation"
         }
       ],
       "editor/context": [
