@@ -301,6 +301,39 @@ line numbers. `runFinished` marks formatter teardown. Behave continues to
 apply the project's hooks, filters, and skip rules and print its normal
 terminal output using the existing terminal formatter.
 
+### Switch the local test environment and language
+
+Configure reusable environment and language pairs in VS Code settings:
+
+```json
+"tooliumCucumber.execution.profiles": [
+  { "label": "QA Spain", "environment": "qa", "language": "es-es", "tags": ["es_stb", "ap_stb"] },
+  { "label": "Staging Brazil", "environment": "staging", "language": "pt-br" }
+]
+```
+
+Optional `tags` appear in the picker and can be used to search for a profile.
+They are reference labels for the picker. Behave tag filtering is configured
+separately in the launch arguments.
+
+Open **Test Profiles** in the VS Code Activity Bar and select **Select Test Environment
+and Language** in the sidebar. You can also use the gear in a feature editor
+or run **Toolium Cucumber: Select Test Environment and Language** from the
+Command Palette. The picker shows the current environment and language from
+the selected CFG. Choosing a preset updates the same file under
+`[TestExecution]`.
+
+To select a specific CFG, set `tooliumCucumber.execution.profileFile` to a
+path relative to the workspace folder:
+
+```json
+"tooliumCucumber.execution.profileFile": "aura-tests/acceptance/settings/local-toolium.cfg"
+```
+
+With the setting empty, the selector looks for `local-toolium.cfg` in
+`tooliumCucumber.resources.tooliumPaths`, offers a choice when several match,
+and creates the local file beside `toolium.cfg` if needed.
+
 ### View Scenario Results
 
 When the configured Behave launch starts, Toolium Cucumber opens
