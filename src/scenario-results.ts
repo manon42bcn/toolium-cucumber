@@ -255,9 +255,16 @@ export function scenarioResultsHtml(scenarios: readonly Scenario[], state: RunSt
     #no-failures { display: none; }
     .only-failures #no-failures { display: block; }
     .only-failures #empty-report { display: none; }
+    .run-status { display: flex; align-items: center; gap: .45rem; }
+    .run-spinner {
+      width: .75em; height: .75em; border: 2px solid currentColor;
+      border-right-color: transparent; border-radius: 50%; animation: run-spin 1s linear infinite;
+    }
+    @keyframes run-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .run-spinner { animation: none; } }
   </style></head><body>
   <header><h1>Scenario Results</h1><div>${stats}</div></header>
-  <p class="meta">${runLabel}</p>
+  <p class="meta run-status" role="status">${state === 'running' ? '<span class="run-spinner" aria-hidden="true"></span>' : ''}${runLabel}</p>
   ${actions ? `<nav aria-label="Result actions">
     <button type="button" id="only-failures" aria-pressed="false">Only Failures</button>
     <button type="button" id="next-failure"${scenarios.some(hasFailure) ? '' : ' disabled'}>Next Failure</button>

@@ -11,6 +11,7 @@ import { placeholderMatches, referenceAt } from './resources/resolver';
 import { findJiraBugReferences, jiraBugId, jiraBugPrefixes, jiraIssueUrl, jiraScenarioTag, openJiraIssueUrl } from './jira-bugs';
 import { FeatureFormattingOptions, formatFeature } from './feature-format';
 import { registerScenarioResultsView } from './scenario-results-view';
+import { registerScenarioProgress } from './scenario-progress';
 import { pickLaunchDirectory } from './launch-directory';
 import { registerScenarioTesting } from './scenario-testing';
 import { registerTestExecutionProfiles } from './execution-profiles';
@@ -134,6 +135,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerTestExecutionProfiles(context);
   registerResourceNavigation(context);
   registerScenarioResultsView(context);
+  registerScenarioProgress(context);
   const diagnostics = vscode.languages.createDiagnosticCollection(language);
   const stepCoverageDiagnostics = vscode.languages.createDiagnosticCollection('toolium-cucumber-step-index');
   const stepIndex = new StepIndex(context.extensionPath);

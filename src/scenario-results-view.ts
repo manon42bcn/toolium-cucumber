@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import * as vscode from 'vscode';
 import { readScenarioResults, RunState, scenarioResultsHtml, ViewActions } from './scenario-results';
@@ -9,6 +10,7 @@ const pollInterval = 250;
 
 interface LiveLaunch {
   uri: vscode.Uri;
+  target?: { file: string; line: number };
   previous: string | undefined;
   revision?: string;
   report?: ReturnType<typeof readScenarioResults>;
@@ -20,6 +22,26 @@ interface LiveLaunch {
   terminalRequest?: number;
   terminalProcessId?: number;
   terminalRevealed?: boolean;
+}
+
+/** Identify a single line-qualified target in the resolved Behave arguments. */
+function launchScenarioTarget(session: vscode.DebugSession): LiveLaunch['target'] {
+  const { args, cwd } = session.configuration;
+  const featurePaths = (args as unknown[]).filter((arg): arg is string =>
+    typeof arg === 'string' && !arg.startsWith('-') && /\.feature(?::\d+)*$/i.test(arg));
+  if (featurePaths.length !== 1) return;
+  const match = /^(.+\.feature):(\d+)$/i.exec(featurePaths[0]);
+  if (!match) return;
+  const line = Number(match[2]);
+  if (!Number.isSafeInteger(line) || line < 1) return;
+  const directory = cwd ?? session.workspaceFolder?.uri.fsPath;
+  if (isAbsolute(match[1])) return { file: resolve(match[1]), line };
+  if (typeof directory === 'string' && isAbsolute(directory)) return { file: resolve(directory, match[1]), line };
+}
+
+function sameFile(file: string, target: string): boolean {
+  const normalized = resolve(file);
+  return process.platform === 'win32' ? normalized.toLowerCase() === target.toLowerCase() : normalized === target;
 }
 
 /** Find the file paired with our formatter in an already resolved Behave launch. */
@@ -75,7 +97,13 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
     const nonce = randomBytes(18).toString('hex');
     if (reset || !panel) viewId = nonce;
     actions = { nonce, viewId, terminal: !!displayedLaunch, locations: [] };
-    const html = scenarioResultsHtml(report?.scenarios ?? [], state, actions);
+    const target = displayedLaunch?.target;
+    const scenarios = report?.scenarios ?? [];
+    const visible = target ? scenarios.filter(({ location, example }) => [location, example?.location].some(
+      (candidate) => candidate?.line === target.line && typeof candidate.file === 'string'
+        && sameFile(candidate.file, target.file)
+    )) : scenarios;
+    const html = scenarioResultsHtml(visible, state, actions);
     if (!panel) {
       panel = vscode.window.createWebviewPanel('tooliumCucumber.scenarioResults', 'Scenario Results',
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
@@ -223,7 +251,8 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
           return;
         }
         const hideTerminal = config.get<boolean>('hideTerminalOnStart', true);
-        const launch: LiveLaunch = { uri, previous: undefined, stopped: false, exited: false, cancelled: false };
+        const target = launchScenarioTarget(session);
+        const launch: LiveLaunch = { uri, target, previous: undefined, stopped: false, exited: false, cancelled: false };
         launches.set(session.id, launch);
         return {
           /** Start the live view before the adapter launches the Python process. */
@@ -231,8 +260,10 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
             displayedLaunch = launch;
             showReport(undefined, 'running', true);
             panel?.reveal(undefined, true);
-            launch.polling = fileRevision(uri).then((revision) => {
+            const canonicalTarget = target ? realpath(target.file).catch(() => target.file) : undefined;
+            launch.polling = Promise.all([fileRevision(uri), canonicalTarget]).then(([revision, canonical]) => {
               launch.previous = revision;
+              if (target && canonical) target.file = canonical;
               if (!launch.stopped) {
                 poll(launch);
               }
