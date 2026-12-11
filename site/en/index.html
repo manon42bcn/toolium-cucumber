@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Edit Gherkin, find your Python steps, and debug Behave tests from VS Code.">
+  <title>Toolium Cucumber for VS Code</title>
+  <link rel="icon" href="../media/icon.png" type="image/png">
+  <link rel="alternate" hreflang="es" href="../">
+  <link rel="alternate" hreflang="en" href="../en/">
+  <link rel="stylesheet" href="../styles.css?v=repo-version">
+  <script src="../site.js?v=repo-version" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="./"><img src="../media/icon.png" width="48" height="48" alt="">Toolium Cucumber</a>
+      <nav aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#gallery">Screenshots</a>
+        <a href="#install">Install</a>
+      </nav>
+      <nav class="languages" aria-label="Language">
+        <a href="../" hreflang="es" lang="es" aria-label="Español">ES</a>
+        <a href="../en/" hreflang="en" lang="en" aria-current="page" aria-label="English">EN</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Visual Studio Code extension</p>
+          <h1>Toolium <span>Cucumber</span></h1>
+          <p>Edit Gherkin, find your Python steps, and debug Behave tests from VS Code.</p>
+          <div class="actions">
+            <a class="button primary" href="https://marketplace.visualstudio.com/items?itemName=manon42bcn.toolium-cucumber">View on Marketplace</a>
+            <a class="button secondary" href="https://github.com/manon42bcn/toolium-cucumber/releases/latest">Download VSIX</a>
+            <a class="button secondary" href="https://github.com/manon42bcn/toolium-cucumber">View repository</a>
+          </div>
+          <p class="compatibility">Toolium <span aria-hidden="true">·</span> Behave <span aria-hidden="true">·</span> <a class="project-version" href="https://marketplace.visualstudio.com/items?itemName=manon42bcn.toolium-cucumber">Stable version @TOOLIUM_VERSION@</a></p>
+        </div>
+        <figure class="hero-shot">
+          <div class="editor-title"><span class="file-icon" aria-hidden="true">◆</span> observatory.feature</div>
+          <img src="../media/feature-editor.png" width="1440" height="900" alt="Observatory scenarios in the VS Code Gherkin editor">
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="section shell">
+      <div class="section-heading">
+        <p class="eyebrow">Features and demos</p>
+        <h2>From scenario to result</h2>
+        <p>Explore each feature with the Observatory example project. The demo GIFs have Spanish captions.</p>
+      </div>
+      <div class="feature-layout">
+        <ul class="demo-list" aria-label="Toolium Cucumber features">
+        <li><a class="demo-link" href="../media/demos/01-edicion-gherkin.gif" data-preview="../previews/01-edicion-gherkin.webp" data-title="Gherkin editing" data-description="Dialect-aware highlighting and validation, document outline, folding, scenario and Toolium action snippets, and tag search." aria-current="true">
+          <strong>Gherkin editing</strong><span>Dialect-aware highlighting and validation, document outline, folding, scenario and Toolium action snippets, and tag search.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/02-formateo.gif" data-preview="../previews/02-formateo.webp" data-title="Automatic formatting" data-description="Indent sections, normalize spacing, and align tables. Supports format on save and configurable layout rules.">
+          <strong>Automatic formatting</strong><span>Indent sections, normalize spacing, and align tables. Supports format on save and configurable layout rules.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/03-pasos-python.gif" data-preview="../previews/03-pasos-python.webp" data-title="Python steps" data-description="Complete suite steps, inspect their documentation, and jump to Python definitions, including from supported context.execute_steps literals.">
+          <strong>Python steps</strong><span>Complete suite steps, inspect their documentation, and jump to Python definitions, including from supported context.execute_steps literals.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/04-diagnosticos.gif" data-preview="../previews/04-diagnosticos.webp" data-title="Diagnostics" data-description="Spot undefined steps and missing Examples columns. Scaffold a Python step with a Quick Fix.">
+          <strong>Diagnostics</strong><span>Spot undefined steps and missing Examples columns. Scaffold a Python step with a Quick Fix.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/05-ejecucion-depuracion.gif" data-preview="../previews/05-ejecucion-depuracion.webp" data-title="Run and debug" data-description="Run and debug scenarios, outlines, and .feature files with Behave. Select directories and filter by Jira tags from an F5 launch.">
+          <strong>Run and debug</strong><span>Run and debug scenarios, outlines, and .feature files with Behave. Select directories and filter by Jira tags from an F5 launch.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/06-resultados.gif" data-preview="../previews/06-resultados.webp" data-title="Live results" data-description="Inspect statuses, timings, and errors by step or Examples row. Filter failures, jump to source, and reopen JSONL reports.">
+          <strong>Live results</strong><span>Inspect statuses, timings, and errors by step or Examples row. Filter failures, jump to source, and reopen JSONL reports.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/07-perfiles.gif" data-preview="../previews/07-perfiles.webp" data-title="Test profiles" data-description="Switch the suite environment and language. Browse and search features, logs, and other files with reusable filters.">
+          <strong>Test profiles</strong><span>Switch the suite environment and language. Browse and search features, logs, and other files with reusable filters.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/08-recursos.gif" data-preview="../previews/08-recursos.webp" data-title="Toolium resources" data-description="Navigate LANG, CONF, TOOLIUM, POE, FILE, FILE_UTF8, and BASE64. Preview values, complete LANG and CONF keys, and find references for supported resources.">
+          <strong>Toolium resources</strong><span>Navigate LANG, CONF, TOOLIUM, POE, FILE, FILE_UTF8, and BASE64. Preview values, complete LANG and CONF keys, and find references for supported resources.</span>
+        </a></li>
+        <li><a class="demo-link" href="../media/demos/09-jira.gif" data-preview="../previews/09-jira.webp" data-title="Jira integration" data-description="Open issues, find references in tags and Examples rows, and keep @US. summaries in sync with acceptance criteria.">
+          <strong>Jira integration</strong><span>Open issues, find references in tags and Examples rows, and keep @US. summaries in sync with acceptance criteria.</span>
+        </a></li>
+        </ul>
+        <aside class="stage" aria-label="Selected demonstration">
+          <img class="demo-preview" src="../previews/01-edicion-gherkin.webp" width="1000" height="625" alt="Gherkin editing" loading="lazy">
+          <div class="stage-copy">
+            <div class="stage-text" aria-live="polite">
+              <h3 class="demo-title">Gherkin editing</h3>
+              <p class="demo-description">Dialect-aware highlighting and validation, document outline, folding, scenario and Toolium action snippets, and tag search.</p>
+            </div>
+            <a class="button primary demo-play" href="../media/demos/01-edicion-gherkin.gif">Play GIF</a>
+          </div>
+        </aside>
+      </div>
+      <dialog class="player" aria-labelledby="player-title">
+        <div class="player-header">
+          <h3 id="player-title">Demonstration</h3>
+          <form method="dialog"><button class="button secondary" autofocus>Close</button></form>
+        </div>
+        <div class="player-media"></div>
+        <a class="player-direct">Open GIF</a>
+      </dialog>
+    </section>
+
+    <section id="gallery" class="section gallery-section">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">VS Code screenshots</p>
+          <h2>A closer look at the editor</h2>
+        </div>
+        <div class="gallery">
+
+        <figure>
+          <a href="../media/feature-editor.png"><img src="../media/feature-editor.png" width="1440" height="900" loading="lazy" alt="Feature editor"></a>
+          <figcaption>Feature editor</figcaption>
+        </figure>
+        <figure>
+          <a href="../media/step-completion.png"><img src="../media/step-completion.png" width="1440" height="900" loading="lazy" alt="Gherkin step suggestions"></a>
+          <figcaption>Gherkin step suggestions</figcaption>
+        </figure>
+        <figure>
+          <a href="../media/demos/03-python-execute-steps.png"><img src="../media/demos/03-python-execute-steps.png" width="1200" height="480" loading="lazy" alt="Completion in context.execute_steps"></a>
+          <figcaption>Completion in context.execute_steps</figcaption>
+        </figure>
+        <figure>
+          <a href="../media/resource-preview.png"><img src="../media/resource-preview.png" width="1440" height="900" loading="lazy" alt="Toolium resource preview"></a>
+          <figcaption>Toolium resource preview</figcaption>
+        </figure>
+        <figure>
+          <a href="../media/scenario-results.png"><img src="../media/scenario-results.png" width="1440" height="900" loading="lazy" alt="Behave run results"></a>
+          <figcaption>Behave run results</figcaption>
+        </figure>
+        </div>
+        <p class="extras">More demos
+          <a href="../media/resource-reverse-search.gif">Reverse resource lookup</a>
+          <a href="../media/jira-integrated-browser.gif">Jira in the integrated browser</a>
+        </p>
+      </div>
+    </section>
+
+    <section id="install" class="section shell">
+      <div class="install-panel">
+        <div class="section-heading">
+          <p class="eyebrow">Getting started</p>
+          <h2>Install the extension</h2>
+          <p>Requires VS Code 1.95 or later. Install from Marketplace or use a VSIX file.</p>
+        </div>
+        <div>
+          <ol class="install-steps">
+            <li><a href="https://github.com/manon42bcn/toolium-cucumber/releases/latest">Download the .vsix file</a> from GitHub Releases.</li>
+            <li>Open the Command Palette and run <code>Extensions: Install from VSIX…</code></li>
+            <li>Select the file and open a .feature in your Toolium project.</li>
+          </ol>
+          <details class="clone">
+            <summary>Clone the repository</summary>
+            <div class="clone-content">
+              <code class="clone-command">git clone https://github.com/manon42bcn/toolium-cucumber.git</code>
+              <button type="button" class="button secondary copy-clone" hidden
+                data-success="Command copied."
+                data-failure="Select the command to copy it manually.">Copy command</button>
+              <p class="clone-status" role="status"></p>
+            </div>
+          </details>
+          <div class="actions">
+            <a class="button primary" href="https://marketplace.visualstudio.com/items?itemName=manon42bcn.toolium-cucumber">View on Marketplace</a>
+            <a class="button secondary" href="https://github.com/manon42bcn/toolium-cucumber/blob/main/README.md">Documentation</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <span>Toolium Cucumber</span>
+      <nav aria-label="Project links">
+        <a href="https://github.com/manon42bcn/toolium-cucumber">GitHub</a>
+        <a href="https://github.com/manon42bcn/toolium-cucumber/tree/main/examples/observatory">Example project</a>
+        <a href="https://github.com/manon42bcn/toolium-cucumber/blob/main/LICENSE">Apache 2.0</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
