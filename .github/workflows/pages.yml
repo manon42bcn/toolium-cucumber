@@ -9,6 +9,10 @@ on:
       - 'scripts/build-pages.sh'
       - 'scripts/marketplace-version.py'
       - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
   workflow_run:
     workflows: [Publish to Visual Studio Marketplace]
@@ -18,33 +22,66 @@ permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: ${{ github.event_name == 'pull_request' && format('github-pages-pr-{0}', github.event.number) || 'github-pages' }}
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'workflow_run' ||
-        (github.event.workflow_run.conclusion == 'success' &&
-         github.event.workflow_run.head_repository.full_name == github.repository))
+      github.event_name == 'pull_request' ||
+      (github.ref == 'refs/heads/main' &&
+        (github.event_name != 'workflow_run' ||
+          (github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.head_repository.full_name == github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      artifact_name: github-pages-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: sh scripts/build-pages.sh "$RUNNER_TEMP/toolium-pages"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/toolium-pages
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/configure-pages@v5
-      - run: sh scripts/build-pages.sh "$RUNNER_TEMP/toolium-pages"
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: ${{ runner.temp }}/toolium-pages
-      - uses: actions/deploy-pages@v4
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Deploy to GitHub Pages
         id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        continue-on-error: true
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
+
+      # A missing Pages URL means the action failed before reporting a created
+      # deployment. Reuse the same artifact once the listing has had time to catch up.
+      # https://github.com/actions/deploy-pages/issues/451
+      - name: Wait before retrying deployment creation
+        id: wait
+        if: steps.deployment.outcome == 'failure' && steps.deployment.outputs.page_url == ''
+        run: sleep 60
+      - name: Retry deployment to GitHub Pages
+        id: retry
+        if: steps.wait.outcome == 'success'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Report failure after deployment creation
+        if: steps.deployment.outcome == 'failure' && steps.deployment.outputs.page_url != ''
+        run: exit 1
