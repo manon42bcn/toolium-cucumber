@@ -77,8 +77,7 @@ h1 span { display: block; color: var(--accent); }
 .demo-link span { display: block; color: var(--muted); font-size: .9rem; line-height: 1.48; margin-top: .13rem; }
 .stage { position: sticky; top: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; overflow: hidden; }
 .stage img { width: 100%; background: #202020; }
-.stage-copy { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem 1.15rem; padding: 1.2rem; border-top: 1px solid var(--line); }
-.stage-text { flex: 1 1 16rem; }
+.stage-copy { padding: 1.2rem; border-top: 1px solid var(--line); }
 .stage h3 { font-size: 1.3rem; line-height: 1.2; margin-bottom: .35rem; }
 .stage p { color: var(--muted); font-size: .95rem; }
 .player { width: min(68rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }

@@ -2,7 +2,6 @@ const demoList = document.querySelector('.demo-list');
 const preview = document.querySelector('.demo-preview');
 const title = document.querySelector('.demo-title');
 const description = document.querySelector('.demo-description');
-const play = document.querySelector('.demo-play');
 const player = document.querySelector('.player');
 const playerTitle = document.querySelector('#player-title');
 const playerMedia = document.querySelector('.player-media');
@@ -14,7 +13,7 @@ function isPlainClick(event) {
 
 demoList.addEventListener('click', (event) => {
   const link = event.target.closest('.demo-link');
-  if (!link || !isPlainClick(event)) return;
+  if (!link || !isPlainClick(event) || typeof player.showModal !== 'function') return;
 
   event.preventDefault();
   demoList.querySelector('[aria-current]')?.removeAttribute('aria-current');
@@ -23,33 +22,21 @@ demoList.addEventListener('click', (event) => {
   preview.alt = link.dataset.title;
   title.textContent = link.dataset.title;
   description.textContent = link.dataset.description;
-  play.href = link.href;
-
-  if (matchMedia('(max-width: 45rem)').matches) {
-    play.focus({ preventScroll: true });
-    play.closest('.stage').scrollIntoView({ block: 'nearest' });
-  }
-});
-
-play.addEventListener('click', (event) => {
-  if (!isPlainClick(event) || typeof player.showModal !== 'function') return;
-
-  event.preventDefault();
-  playerTitle.textContent = title.textContent;
-  direct.href = play.href;
+  playerTitle.textContent = link.dataset.title;
+  direct.href = link.href;
 
   const gif = new Image();
   gif.width = 1280;
   gif.height = 922;
-  gif.alt = title.textContent;
-  gif.src = play.href;
+  gif.alt = link.dataset.title;
+  gif.src = link.href;
   playerMedia.replaceChildren(gif);
   player.showModal();
 });
 
 player.addEventListener('close', () => {
   playerMedia.replaceChildren();
-  play.focus({ preventScroll: true });
+  demoList.querySelector('[aria-current]')?.focus({ preventScroll: true });
 });
 
 const copyClone = document.querySelector('.copy-clone');
