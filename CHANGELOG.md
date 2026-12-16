@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry an individual scenario or Examples row from the live Scenario Results tab.
+
 ## 1.1.2 - 2026-12-04
 
 No changelog entries.

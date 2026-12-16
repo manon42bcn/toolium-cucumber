@@ -110,6 +110,7 @@ class BehaveResultsTest(unittest.TestCase):
 
             for line, exit_code, expected in [
                 (4, 1, [(9, 'passed'), (10, 'failed'), (14, 'skipped'), (18, 'skipped')]),
+                (9, 0, [(9, 'passed')]),
                 (24, 0, [(24, 'passed')]),
             ]:
                 with self.subTest(line=line):

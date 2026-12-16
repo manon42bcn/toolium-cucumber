@@ -109,7 +109,7 @@ test('follows a running step and retains partial results when the user cancels t
 
     hideTerminalOnStart = false;
     const featureSession = { ...session, configuration: { ...session.configuration,
-      args: ['sky.feature', ...session.configuration.args.slice(1)] } };
+      noDebug: true, env: { PROFILE: 'smoke' }, args: ['sky.feature', ...session.configuration.args.slice(1)] } };
     const visibleTracker = trackerFactory.createDebugAdapterTracker(featureSession);
     visibleTracker.onWillStartSession();
     visibleTracker.onDidSendMessage({ type: 'request', command: 'runInTerminal', seq: 4 });
@@ -120,6 +120,47 @@ test('follows a running step and retains partial results when the user cancels t
     output += '{"event":"runFinished"}\n';
     await waitForHtml(panel, /Unselected scenario/);
     await terminate(featureSession);
+    const retryMessage = () => ({ action: 'retry', index: 2,
+      nonce: /<script nonce="([^"]+)"/.exec(panel.webview.html)[1] });
+    const retryClick = retryMessage();
+    let attempts = 0;
+    let retrySession;
+    vscode.debug.startDebugging = async (folder, configuration, options) => {
+      attempts++;
+      assert.deepEqual(configuration.args, [...session.configuration.args.slice(1), file + ':9']);
+      assert.equal(options.noDebug, true);
+      assert.equal(configuration.env.PROFILE, 'smoke');
+      retrySession = { id: 'retry', configuration };
+      trackerFactory.createDebugAdapterTracker(retrySession).onWillStartSession();
+      return true;
+    };
+    await handleAction(retryClick);
+    await handleAction(retryClick);
+    await handleAction(retryMessage());
+    assert.equal(attempts, 1);
+    assert.match(panel.webview.html, /data-retry="2"[^>]* disabled/);
+    await delay(0);
+    output = [
+      { event: 'runStarted', version: 1 },
+      { event: 'scenarioStarted', scenarioId: 1, name: 'Updated sunrise', location: { file, line: 9 },
+        example: { name: 'Watch the sky outline', location: { file, line: 4 }, rowLine: 9 } },
+      { event: 'scenarioFinished', scenarioId: 1, status: 'passed' },
+      { event: 'runFinished' }
+    ].map(event => JSON.stringify(event)).join('\n') + '\n';
+    await waitForHtml(panel, /Updated sunrise/);
+    await terminate(retrySession);
+    assert.match(panel.webview.html, /1 passed/);
+    assert.match(panel.webview.html, /Unexpected cloud/);
+    assert.match(panel.webview.html, /Unselected scenario/);
+    assert.doesNotMatch(panel.webview.html, /Watch the sunrise/);
+    assert.match(panel.webview.html, /data-detail="scenario-2"/);
+    const errors = [];
+    vscode.window.showErrorMessage = message => errors.push(message);
+    vscode.debug.startDebugging = async () => false;
+    await handleAction(retryMessage());
+    assert.equal(errors.length, 1);
+    assert.match(panel.webview.html, /Updated sunrise/);
+    assert.doesNotMatch(panel.webview.html, /data-retry="2"[^>]* disabled/);
   } finally {
     for (const subscription of context.subscriptions) {
       subscription.dispose?.();

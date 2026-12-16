@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import * as vscode from 'vscode';
-import { readScenarioResults, RunState, scenarioResultsHtml, ViewActions } from './scenario-results';
+import { readScenarioResults, RunState, scenarioResultsHtml, Scenario, ViewActions } from './scenario-results';
+import { mergeRetryResults, retryArguments } from './scenario-retry';
+
+interface Retry {
+  previous: Scenario[];
+  selected: Scenario[];
+}
 
 const formatter = 'toolium_cucumber_results:ResultsFormatter';
 const openResultsCommand = 'toolium-cucumber.showScenarioResults';
@@ -10,6 +16,9 @@ const pollInterval = 250;
 
 interface LiveLaunch {
   uri: vscode.Uri;
+  configuration: vscode.DebugConfiguration;
+  folder?: vscode.WorkspaceFolder;
+  retry?: Retry;
   target?: { file: string; line: number };
   previous: string | undefined;
   revision?: string;
@@ -90,16 +99,21 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
   let displayedLaunch: LiveLaunch | undefined;
   let actions: ViewActions | undefined;
   let viewId = '';
+  let visible: Scenario[] = [];
+  let currentState: RunState = 'finished';
+  const pending = new Map<string, Retry>();
   const launches = new Map<string, LiveLaunch>();
 
   /** Render results beside the editor, keeping display state only within the same report. */
   function showReport(report: LiveLaunch['report'], state: RunState, reset = false): void {
     const nonce = randomBytes(18).toString('hex');
     if (reset || !panel) viewId = nonce;
-    actions = { nonce, viewId, terminal: !!displayedLaunch, locations: [] };
+    currentState = state;
+    actions = { nonce, viewId, terminal: !!displayedLaunch, locations: [], retries: displayedLaunch ? [] : undefined };
     const target = displayedLaunch?.target;
     const scenarios = report?.scenarios ?? [];
-    const visible = target ? scenarios.filter(({ location, example }) => [location, example?.location].some(
+    const retry = displayedLaunch?.retry;
+    visible = retry ? mergeRetryResults(retry.previous, retry.selected, scenarios) : target ? scenarios.filter(({ location, example }) => [location, example?.location].some(
       (candidate) => candidate?.line === target.line && typeof candidate.file === 'string'
         && sameFile(candidate.file, target.file)
     )) : scenarios;
@@ -144,6 +158,28 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
     }
   }
 
+  /** A batch shares one launch and one snapshot, regardless of how targets were selected. */
+  async function retryScenarios(original: LiveLaunch, selected: Scenario[]): Promise<void> {
+    const token = randomBytes(18).toString('hex');
+    const state = currentState;
+    const retry = { previous: visible, selected };
+    pending.set(token, retry);
+    showReport(original.report, 'running');
+    try {
+      const configuration = { ...original.configuration };
+      configuration.args = retryArguments(configuration.args, selected);
+      configuration.tooliumRetry = token;
+      const started = await vscode.debug.startDebugging(original.folder, configuration,
+        { noDebug: configuration.noDebug === true });
+      if (!started || pending.has(token)) throw new Error('The Behave launch did not start with live results.');
+    } catch (error) {
+      if (displayedLaunch === original) showReport(original.report, state);
+      void vscode.window.showErrorMessage(`Unable to retry scenario. ${error instanceof Error ? error.message : ''}`);
+    } finally {
+      pending.delete(token);
+    }
+  }
+
   /** Resolve button IDs against the current render's validated report locations. */
   async function handleAction(message: unknown): Promise<void> {
     if (!actions || !message || typeof message !== 'object' ||
@@ -154,10 +190,16 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
       await showLaunchTerminal(displayedLaunch);
       return;
     }
-    if (message.action !== 'location' || !('index' in message) ||
+    if (!('index' in message) ||
       typeof message.index !== 'number' || !Number.isSafeInteger(message.index)) {
       return;
     }
+    if (message.action === 'retry' && displayedLaunch && currentState !== 'running') {
+      const scenario = actions.retries?.[message.index];
+      if (scenario) await retryScenarios(displayedLaunch, [scenario]);
+      return;
+    }
+    if (message.action !== 'location') return;
     const location = actions.locations[message.index];
     if (!location) {
       return;
@@ -252,13 +294,22 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
         }
         const hideTerminal = config.get<boolean>('hideTerminalOnStart', true);
         const target = launchScenarioTarget(session);
-        const launch: LiveLaunch = { uri, target, previous: undefined, stopped: false, exited: false, cancelled: false };
+        const configuration = { ...session.configuration };
+        const retry = pending.get(configuration.tooliumRetry);
+        pending.delete(configuration.tooliumRetry);
+        delete configuration.tooliumRetry;
+        // VS Code and Testing API tracking IDs belong to the previous session.
+        for (const key of Object.keys(configuration)) {
+          if (key.startsWith('__')) delete configuration[key];
+        }
+        const launch: LiveLaunch = { uri, target, configuration, folder: session.workspaceFolder, retry,
+          previous: undefined, stopped: false, exited: false, cancelled: false };
         launches.set(session.id, launch);
         return {
           /** Start the live view before the adapter launches the Python process. */
           onWillStartSession() {
             displayedLaunch = launch;
-            showReport(undefined, 'running', true);
+            showReport(undefined, 'running', !retry);
             panel?.reveal(undefined, true);
             const canonicalTarget = target ? realpath(target.file).catch(() => target.file) : undefined;
             launch.polling = Promise.all([fileRevision(uri), canonicalTarget]).then(([revision, canonical]) => {
@@ -271,6 +322,9 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
           },
           /** Match terminal responses and detect stop requests before the debuggee exits. */
           onWillReceiveMessage(message) {
+            if (message.type === 'request' && message.command === 'launch') {
+              configuration.noDebug = message.arguments?.noDebug ?? configuration.noDebug;
+            }
             if (message.type === 'response' && message.command === 'runInTerminal' &&
               launch.terminalRequest !== undefined && message.request_seq === launch.terminalRequest && message.success) {
               // VS Code's terminal process ID refers to the shell when the adapter reports both IDs.
@@ -314,6 +368,9 @@ export function registerScenarioResultsView(context: vscode.ExtensionContext): v
       if (displayedLaunch === launch) {
         const state = launch.cancelled ? 'cancelled' : launch.report?.complete ? 'finished' : 'interrupted';
         showReport(launch.report, state);
+        if (launch.retry && !launch.cancelled && visible.every((row, i) => row === launch.retry?.previous[i])) {
+          void vscode.window.showWarningMessage('No matching retry results were recorded. Previous results are still displayed.');
+        }
       }
     }),
     new vscode.Disposable(() => {
