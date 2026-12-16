@@ -8,8 +8,8 @@
   <link rel="icon" href="../media/icon.png" type="image/png">
   <link rel="alternate" hreflang="es" href="../">
   <link rel="alternate" hreflang="en" href="../en/">
-  <link rel="stylesheet" href="../styles.css?v=one-click-demos">
-  <script src="../site.js?v=one-click-demos" defer></script>
+  <link rel="stylesheet" href="../styles.css?v=inline-demos">
+  <script src="../site.js?v=inline-demos" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -89,7 +89,11 @@
         </a></li>
         </ul>
         <aside class="stage" aria-label="Selected demonstration">
-          <img class="demo-preview" src="../previews/01-edicion-gherkin.webp" width="1000" height="625" alt="Gherkin editing" loading="lazy">
+          <img class="demo-preview" src="../previews/01-edicion-gherkin.webp" width="1280" height="922" alt="Gherkin editing">
+          <div class="demo-controls" hidden>
+            <label><input type="checkbox" class="demo-motion"> Animation</label>
+            <button type="button" class="demo-expand" aria-haspopup="dialog">Expand GIF</button>
+          </div>
           <div class="stage-copy" aria-live="polite">
             <h3 class="demo-title">Gherkin editing</h3>
             <p class="demo-description">Dialect-aware highlighting and validation, document outline, folding, scenario and Toolium action snippets, and tag search.</p>
