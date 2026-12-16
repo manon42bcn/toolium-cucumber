@@ -431,6 +431,21 @@ To open a saved report, run **Toolium Cucumber: Show Scenario Results** from
 the Command Palette and select its `.jsonl` file. The view expects a completed
 report. The integrated terminal remains available for the full output.
 
+#### Retry a scenario or an Examples row
+
+After a live run ends, click **↻ Retry** next to a scenario in **Scenario
+Results**. For a Scenario Outline, choose the **Examples line** you want
+to run again. Retry uses the same launch configuration, filters and debug
+mode. The buttons stay disabled while Behave runs.
+
+In the [Retry demo](img/demos/06-retry.gif), the express delivery check
+fails. Retrying line 14 updates the result and totals in the same tab.
+The store pickup and standard delivery checks keep their original results.
+
+The combined results stay in memory. Behave replaces the JSONL file with
+the latest run. Reports opened from a file do not include the original
+launch configuration, so Retry is unavailable there.
+
 ## Diagnose missing steps
 
 In a trusted workspace, the extension checks the steps in an open feature
