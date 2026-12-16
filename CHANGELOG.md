@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-16
 
 - Retry an individual scenario or Examples row from the live Scenario Results tab.
 
