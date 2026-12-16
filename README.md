@@ -3,6 +3,9 @@
 A VS Code extension for editing and running `.feature` files in projects
 using Toolium or Toolium Telefónica.
 
+Explore the features and demos on the project website.
+[English](https://manon42bcn.github.io/toolium-cucumber/en/) · [Español](https://manon42bcn.github.io/toolium-cucumber/)
+
 For more about the framework, see the [Toolium documentation](https://toolium.readthedocs.io/en/latest/)
 and the [Toolium package on PyPI](https://pypi.org/project/toolium/).
 

@@ -212,6 +212,29 @@ independently of the GitHub release.
 To publish an existing stable release, open **Actions → Publish to Visual
 Studio Marketplace → Run workflow**, select `main`, and enter the tag.
 
+## Preview and publish the landing page
+
+The Spanish and English pages live in `site/index.html` and
+`site/en/index.html`. Build the same static artifact used by GitHub Pages
+and preview it under the project's URL path:
+
+```sh
+pages_preview=$(mktemp -d)
+sh scripts/build-pages.sh "$pages_preview/toolium-cucumber"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$pages_preview"
+```
+
+Open [the Spanish page](http://127.0.0.1:8000/toolium-cucumber/) or
+[the English page](http://127.0.0.1:8000/toolium-cucumber/en/). The build
+copies the landing pages, demo GIFs, and screenshots into the artifact. It
+also queries Visual Studio Marketplace for the latest stable extension
+version, so building the landing page requires network access.
+
+In GitHub, set **Settings → Pages → Build and deployment → Source** to
+**GitHub Actions**. The **Deploy landing page** workflow publishes site
+changes from `main` and refreshes the version after a successful Marketplace
+publication workflow. You can also run it manually from `main`.
+
 ## References
 
 - [Git annotated tags](https://git-scm.com/docs/git-tag)
