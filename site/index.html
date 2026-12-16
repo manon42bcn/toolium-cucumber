@@ -8,8 +8,8 @@
   <link rel="icon" href="./media/icon.png" type="image/png">
   <link rel="alternate" hreflang="es" href="./">
   <link rel="alternate" hreflang="en" href="./en/">
-  <link rel="stylesheet" href="./styles.css?v=one-click-demos">
-  <script src="./site.js?v=one-click-demos" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=inline-demos">
+  <script src="./site.js?v=inline-demos" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Saltar al contenido</a>
@@ -75,6 +75,9 @@
         <li><a class="demo-link" href="./media/demos/06-resultados.gif" data-preview="./previews/06-resultados.webp" data-title="Resultados en directo" data-description="Consulta estados, tiempos y errores por paso o fila de Examples. Filtra fallos, navega al código y vuelve a abrir informes JSONL.">
           <strong>Resultados en directo</strong><span>Consulta estados, tiempos y errores por paso o fila de Examples. Filtra fallos, navega al código y vuelve a abrir informes JSONL.</span>
         </a></li>
+        <li><a class="demo-link" href="./media/demos/06-retry.gif" data-preview="./previews/06-retry.webp" data-title="Reintentar un escenario" data-description="Pulsa Retry para repetir un escenario o una sola fila de Examples. El resto de los resultados se conserva en la misma pestaña.">
+          <strong>Reintentar un escenario</strong><span>Pulsa Retry para repetir un escenario o una sola fila de Examples. El resto de los resultados se conserva en la misma pestaña.</span>
+        </a></li>
         <li><a class="demo-link" href="./media/demos/07-perfiles.gif" data-preview="./previews/07-perfiles.webp" data-title="Perfiles de prueba" data-description="Cambia el entorno y el idioma de la suite. Explora y busca features, registros y otros archivos con filtros reutilizables.">
           <strong>Perfiles de prueba</strong><span>Cambia el entorno y el idioma de la suite. Explora y busca features, registros y otros archivos con filtros reutilizables.</span>
         </a></li>
@@ -86,7 +89,11 @@
         </a></li>
         </ul>
         <aside class="stage" aria-label="Demostración seleccionada">
-          <img class="demo-preview" src="./previews/01-edicion-gherkin.webp" width="1000" height="625" alt="Edición Gherkin" loading="lazy">
+          <img class="demo-preview" src="./previews/01-edicion-gherkin.webp" width="1280" height="922" alt="Edición Gherkin">
+          <div class="demo-controls" hidden>
+            <label><input type="checkbox" class="demo-motion"> Animación</label>
+            <button type="button" class="demo-expand" aria-haspopup="dialog">Ampliar GIF</button>
+          </div>
           <div class="stage-copy" aria-live="polite">
             <h3 class="demo-title">Edición Gherkin</h3>
             <p class="demo-description">Resaltado y validación por dialecto, esquema del documento, plegado, plantillas para escenarios y bloques de acciones Toolium, y búsqueda por etiquetas.</p>

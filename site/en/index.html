@@ -8,8 +8,8 @@
   <link rel="icon" href="../media/icon.png" type="image/png">
   <link rel="alternate" hreflang="es" href="../">
   <link rel="alternate" hreflang="en" href="../en/">
-  <link rel="stylesheet" href="../styles.css?v=one-click-demos">
-  <script src="../site.js?v=one-click-demos" defer></script>
+  <link rel="stylesheet" href="../styles.css?v=inline-demos">
+  <script src="../site.js?v=inline-demos" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -75,6 +75,9 @@
         <li><a class="demo-link" href="../media/demos/06-resultados.gif" data-preview="../previews/06-resultados.webp" data-title="Live results" data-description="Inspect statuses, timings, and errors by step or Examples row. Filter failures, jump to source, and reopen JSONL reports.">
           <strong>Live results</strong><span>Inspect statuses, timings, and errors by step or Examples row. Filter failures, jump to source, and reopen JSONL reports.</span>
         </a></li>
+        <li><a class="demo-link" href="../media/demos/06-retry.gif" data-preview="../previews/06-retry.webp" data-title="Retry a scenario" data-description="Click Retry to rerun one scenario or a single Examples row. The other results stay in the same tab.">
+          <strong>Retry a scenario</strong><span>Click Retry to rerun one scenario or a single Examples row. The other results stay in the same tab.</span>
+        </a></li>
         <li><a class="demo-link" href="../media/demos/07-perfiles.gif" data-preview="../previews/07-perfiles.webp" data-title="Test profiles" data-description="Switch the suite environment and language. Browse and search features, logs, and other files with reusable filters.">
           <strong>Test profiles</strong><span>Switch the suite environment and language. Browse and search features, logs, and other files with reusable filters.</span>
         </a></li>
@@ -86,7 +89,11 @@
         </a></li>
         </ul>
         <aside class="stage" aria-label="Selected demonstration">
-          <img class="demo-preview" src="../previews/01-edicion-gherkin.webp" width="1000" height="625" alt="Gherkin editing" loading="lazy">
+          <img class="demo-preview" src="../previews/01-edicion-gherkin.webp" width="1280" height="922" alt="Gherkin editing">
+          <div class="demo-controls" hidden>
+            <label><input type="checkbox" class="demo-motion"> Animation</label>
+            <button type="button" class="demo-expand" aria-haspopup="dialog">Expand GIF</button>
+          </div>
           <div class="stage-copy" aria-live="polite">
             <h3 class="demo-title">Gherkin editing</h3>
             <p class="demo-description">Dialect-aware highlighting and validation, document outline, folding, scenario and Toolium action snippets, and tag search.</p>

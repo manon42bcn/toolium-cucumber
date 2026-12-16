@@ -18,7 +18,7 @@ interface Step {
   result?: Result;
 }
 
-interface Scenario {
+export interface Scenario {
   id: number;
   name: string;
   location?: SourceLocation;
@@ -34,6 +34,7 @@ export interface ViewActions {
   nonce: string;
   viewId?: string;
   terminal: boolean;
+  retries?: Scenario[];
   locations: SourceLocation[];
 }
 
@@ -171,6 +172,9 @@ function scenarioDetails(scenario: Scenario, state: RunState, actions?: ViewActi
   const hasFailedStep = [...scenario.steps.values()].some((step) => category(step.result) === 'failed');
   const scenarioFailure = category(scenario.result) === 'failed' && (!hasFailedStep || !!scenario.result?.error);
   const title = sourceButton(actions, scenario.location, scenario.name, true) || `<span>${escapeHtml(scenario.name)}</span>`;
+  const retry = actions?.retries && scenario.location
+    ? `<button type="button" data-retry="${actions.retries.push(scenario) - 1}" aria-label="Retry ${escapeHtml(scenario.name)}"${state === 'running' ? ' disabled' : ''}>↻ Retry</button>`
+    : '';
   const steps = [...scenario.steps].map(([id, step]) => {
     const stepKey = `${key}-step-${escapeHtml(id)}`;
     const failed = category(step.result) === 'failed';
@@ -181,7 +185,7 @@ function scenarioDetails(scenario: Scenario, state: RunState, actions?: ViewActi
   const row = scenario.example ? `<span class="meta">Examples line ${escapeHtml(scenario.example.rowLine)}</span>` : '';
   const expanded = !scenario.example || category(scenario.result) === 'failed' || (state === 'running' && !scenario.result);
   return `<details class="scenario" data-detail="${key}"${expanded ? ' open' : ''}${hasFailure(scenario) ? ' data-has-failure' : ''}>
-    <summary data-anchor="${key}"${scenarioFailure ? ' data-failure' : ''}><span class="entry">${status(scenario.result)}${title}${row}</span></summary>
+    <summary data-anchor="${key}"${scenarioFailure ? ' data-failure' : ''}><span class="entry">${status(scenario.result)}${title}${row}${retry}</span></summary>
     ${errorDetail(key + '-error', scenario.result)}
     ${scenario.result?.error && category(scenario.result) === 'failed' ? sourceButton(actions, scenario.location, 'Go to Scenario') : ''}
     ${steps ? `<ol>${steps}</ol>` : ''}
@@ -245,6 +249,7 @@ export function scenarioResultsHtml(scenarios: readonly Scenario[], state: RunSt
     .error { color: var(--vscode-errorForeground); }
     button { background: transparent; border: 0; padding: .4rem .75rem; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
     button:hover { text-decoration: underline; }
+    [data-retry] { order: 2; margin-left: auto; white-space: nowrap; padding: 0; }
     .source-title { padding: 0; text-align: left; overflow-wrap: anywhere; min-width: 0; }
     button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
     button[aria-pressed="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
@@ -347,6 +352,11 @@ export function scenarioResultsHtml(scenarios: readonly Scenario[], state: RunSt
     // Send only the identifier of a button rendered for this report.
     document.addEventListener('click', function handleAction(event) {
       const button = event.target.closest('button');
+      if (button?.hasAttribute('data-retry')) {
+        event.preventDefault();
+        vscode.postMessage({ nonce: '${actions.nonce}', action: 'retry', index: Number(button.dataset.retry) });
+        return;
+      }
       if (button?.matches('[data-terminal], [data-location]')) {
         // A scenario title sits inside a summary. Jump without toggling its details.
         event.preventDefault();
